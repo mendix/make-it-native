@@ -183,6 +183,7 @@ PODS:
     - libwebp/sharpyuv
   - MendixNative (1.0.0):
     - hermes-engine
+    - IQKeyboardManager
     - RCTRequired
     - RCTTypeSafety
     - React-bridging
@@ -3618,7 +3619,7 @@ SPEC CHECKSUMS:
   libavif: 84bbb62fb232c3018d6f1bab79beea87e35de7b7
   libdav1d: 23581a4d8ec811ff171ed5e2e05cd27bad64c39f
   libwebp: af5937a13536ef73f3784d69cc342b98961acf33
-  MendixNative: 4a8f3e639bece4638453bd0c6fcd080e95ff383c
+  MendixNative: 6b103727cfa072921faa9e54f699bc038e6a3ff4
   MultiplatformBleAdapter: b1fddd0d499b96b607e00f0faa8e60648343dc1d
   nanopb: 438bc412db1928dac798aa6fd75726007be04262
   NitroGeolocation: b9e575fd6d75e1d5edbeb102ac365c022b857afb
@@ -3754,6 +3755,6 @@ SPEC CHECKSUMS:
   VisionCamera: be24451f0306c50a98d0dcd21bf46b2ca2068c39
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: c698477bfe1e5630bd5964d21994db65d9f5b9d4
+PODFILE CHECKSUM: e0f4d3addc8c8116f49217a5684072d1d373cc85
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0
