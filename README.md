@@ -10,7 +10,7 @@
 
 <div align="center">
 
-[![Made with Node](https://img.shields.io/badge/node->=_18-blue)](https://nodejs.org "Go to Node.js homepage")
+[![Node.js 24](https://img.shields.io/badge/Node.js-24-blue)](https://nodejs.org "Go to Node.js homepage")
 ![platform - android | ios](https://img.shields.io/badge/platform-android_|_ios-inactive)
 
 [![License - Apache-2](https://img.shields.io/badge/License-Apache--2-yellowgreen)](./LICENCE)
@@ -26,27 +26,24 @@
   - [1.2 Switching to the Compatible Mendix Studio Pro Branch](#12-switching-to-the-compatible-mendix-studio-pro-branch)
     - [1.2.1 Identify Your Mendix Studio Pro Version](#121-identify-your-mendix-studio-pro-version)
     - [1.2.2 Switch to the Compatible Branch](#122-switch-to-the-compatible-branch)
+    - [1.2.3 Install Dependencies](#123-install-dependencies)
   - [1.3 Additional Setup Requirements](#13-additional-setup-requirements)
     - [1.3.1 Setting up Firebase](#131-setting-up-firebase)
     - [1.3.2 Setting up Google Maps API](#132-setting-up-google-maps-api)
       - [1.3.2.1 Getting a Google Maps API key](#1321-getting-a-google-maps-api-key)
       - [1.3.2.2 Integrate the API Key into an Android Project](#1322-integrate-the-api-key-into-an-android-project)
       - [1.3.2.3 Integrate the API Key into an iOS Project](#1323-integrate-the-api-key-into-an-ios-project)
-- [2 Building your Application](#2-building-your-application)
-  - [2.1 Installing Fastlane](#21-installing-fastlane)
 - [2 Building](#2-building)
   - [2.1 iOS](#21-ios)
-    - [2.1.1 Build an App for Internal Testing](#211-build-an-app-for-internal-testing)
-    - [2.1.2 Releasing to TestFlight](#212-releasing-to-testflight)
-    - [2.1.3 Releasing to App Store](#213-releasing-to-app-store)
+    - [2.1.1 Build Manually with Xcode](#211-build-manually-with-xcode)
+    - [2.1.2 Build with Fastlane](#212-build-with-fastlane)
   - [2.2 Android](#22-android)
 - [3 Set Up your Developer Environment](#3-set-up-your-developer-environment)
   - [3.1 iOS](#31-ios)
-    - [3.1.1 When to Re-Install CocoaPods](#311-when-to-re-install-cocoapods)
+    - [3.1.1 When to Reinstall Dependencies](#311-when-to-reinstall-dependencies)
   - [3.2 Android](#32-android)
-  - [3.2.1 Remote Debugging](#321-remote-debugging)
-  - [3.2.2 Build from Source](#322-build-from-source)
-  - [3.2.3 Remote Debugging on an Android Emulator](#323-remote-debugging-on-an-android-emulator)
+    - [3.2.1 Remote Debugging](#321-remote-debugging)
+    - [3.2.2 Connecting to the Mendix Runtime from an Android Emulator](#322-connecting-to-the-mendix-runtime-from-an-android-emulator)
 - [4 Google Maps Configuration](#4-google-maps-configuration)
   - [4.1 iOS](#41-ios)
   - [4.2 Android](#42-android)
@@ -75,37 +72,22 @@
 
 ## Introduction
 
-The Make It Native (MIN) app allows you to test native apps in development with ease. We have also made it open source, allowing you to change it depending on your needs. Depending on your Mendix version, you can use the MIN app in one of two ways:
+The Make It Native (MIN) app lets you test native apps during development. This README covers building the app from source for the Studio Pro 11.12 LTS release line. Before building, check [Getting the Make It Native App](https://docs.mendix.com/refguide/mobile/getting-started-with-mobile/prerequisites/#get-min-app) for a compatible download. If you need to test app-specific native dependencies, you can also [create a custom developer app](https://docs.mendix.com/refguide/mobile/distributing-mobile-apps/building-native-apps/how-to-devapps/).
 
-- **Long Term Support (LTS) Studio Pro Version** — If you want to use the Make It Native app to test your native apps, you must choose a [MIN version](/releasenotes/mobile/make-it-native-parent/) compatible with your LTS version of Studio Pro.
-- **Non-LTS Studio Pro Version** — If you choose use a non-LTS version of Studio Pro and still wish to use the MIN app, then you will have to manually build a version of the MIN that is compatible with your version of Studio Pro.
-
-This guide explains how to complete the second bullet's task: build a MIN app compatible with a non-LTS Studio Pro version.
+> Mendix does not support self-built Make It Native apps for older Studio Pro versions. If you use one, you are responsible for building and maintaining it.
 
 ## 1.1 Getting started
 
-First things first, make sure you clone your repo and install necessary software:
+Clone the repository:
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/mendix/make-it-native.git
-   ```
-1. Navigate to the project directory:
-   ```bash
-   cd make-it-native
-   ```
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-1. Install pods:
-   ```bash
-   cd ios && bundle install && bundle exec pod install
-   ```
+```bash
+git clone https://github.com/mendix/make-it-native.git
+cd make-it-native
+```
 
 ### 1.2 Switching to the Compatible Mendix Studio Pro Branch
 
-To ensure that you can build and run the Make it Native (MiN) application successfully, you need to use a version of the application that is compatible with your Mendix Studio Pro version. Our repository includes multiple branches, each compatible with different versions of Mendix Studio Pro. Follow these steps to switch to the appropriate branch and build the application.
+Use the Make It Native branch that matches your Studio Pro release line.
 
 #### 1.2.1 Identify Your Mendix Studio Pro Version
 
@@ -113,28 +95,28 @@ First, confirm the version of Mendix Studio Pro you are currently using. You can
 
 #### 1.2.2 Switch to the Compatible Branch
 
-Based on your Mendix Studio Pro version, switch to the corresponding branch in our repository. Here are the branches available for different versions:
-
-| Studio Pro Version         | Branch        |
-| -------------------------- | ------------- |
-| Mendix Studio Pro 10.10.0  | `mx/10.10.0`  |
-| Mendix Studio Pro 10.9.0   | `mx/10.9.0`   |
-| Mendix Studio Pro 10.8.0   | `mx/10.8.0`   |
-| Mendix Studio Pro 10.7.0   | `mx/10.7.0`   |
-| Mendix Studio Pro 10.6.0   | `mx/10.6.0`   |
-| Mendix Studio Pro 10.5.0   | `mx/10.5.0`   |
-| Mendix Studio Pro 10.4.1   | `mx/10.4.1`   |
-| Mendix Studio Pro 10.3.1   | `mx/10.3.1`   |
-| Mendix Studio Pro LTS/9.24 | `mx/lts/9.24` |
-| Mendix Studio Pro MTS/10.6 | `mx/mts/10.6` |
-
-Use the following Git command to switch branches:
+For Studio Pro 11.12.x, check out `mx/11.12` before installing dependencies:
 
 ```bash
-git checkout <branch-name>
+git checkout mx/11.12
 ```
 
-Replace `<branch-name>` with the branch corresponding to your version of Mendix Studio Pro.
+If you use another Studio Pro release line, find its [repository branch](https://github.com/mendix/make-it-native/branches/all) and follow that branch's README.
+
+#### 1.2.3 Install Dependencies
+
+Use [Node.js](https://nodejs.org/) 24, as specified in [`.nvmrc`](./.nvmrc). From the repository root, install the JavaScript dependencies:
+
+```bash
+npm install
+```
+
+For iOS, use a Mac with a compatible version of [Xcode](https://developer.apple.com/xcode/resources/), Ruby, and [Bundler](https://bundler.io/). The root [`Gemfile`](./Gemfile) pins CocoaPods to 1.16.2. From the repository root, run:
+
+```bash
+bundle install
+(cd ios && bundle exec pod install)
+```
 
 ### 1.3 Additional Setup Requirements
 
@@ -145,8 +127,8 @@ To build and run the native mobile app successfully, you must complete several s
 1. Create a Firebase Project:
    1. Go to the [Firebase Console](https://console.firebase.google.com/) and create a new project.
 1. Add your App to the Firebase Project:
-   1. For Android, add an Android application and follow the website's instructions.
-   1. For iOS, add an iOS application and follow the website's instructions.
+   1. For Android, register an app with the `applicationId` you use in `android/app/build.gradle`.
+   1. For iOS, register an app with the `BUNDLE_IDENTIFIER` you use in `ios/DeveloperApp/Config/DeveloperApp.xcconfig`.
 1. Download configuration files:
    1. For Android, download the *google-services.json* file.
    1. For iOS, download the *GoogleService-Info.plist* file.
@@ -158,7 +140,7 @@ To build and run the native mobile app successfully, you must complete several s
 
 ##### 1.3.2.1 Getting a Google Maps API key
 
-Follow the instructions provided by Google [here](https://developers.google.com/maps/documentation/android-sdk/get-api-key) to obtain an API key.
+Follow Google's instructions to get an API key for the [Maps SDK for Android](https://developers.google.com/maps/documentation/android-sdk/get-api-key) or the [Maps SDK for iOS](https://developers.google.com/maps/documentation/ios-sdk/get-api-key).
 
 ##### 1.3.2.2 Integrate the API Key into an Android Project
 
@@ -171,160 +153,84 @@ Open your *android/app/src/main/AndroidManifest.xml* file and find the section w
 
 ##### 1.3.2.3 Integrate the API Key into an iOS Project
 
-To run iOS Fastlane script containing an API key, define the variable `GOOGLE_MAPS_API_KEY` before beta lane. If you run it manually in XCode, change the API key in the *ApiKeys.xcconfig* file.
-
-## 2 Building your Application
-
-Once you have completed the additional setup requirements, you can proceed with building your applications. You can use Fastlane to build the apps.
-
-### 2.1 Installing Fastlane
-
-Fastlane is an all in one CI tool that automates the process of building and deploying apps. To install it, do the following:
-
-1. Install fastlane by gem
-   - `sudo gem install fastlane -NV`
-1. Add these lines in `~/.bash_profile` or `~/.zshrc` (point the version to version installed):
-   ```bash
-   export FASTLANE_PATH="/usr/local/lib/ruby/gems/2.6.0/gems/fastlane-2.134.0/bin"
-   export PATH="$FASTLANE_PATH:$PATH"
-   ```
+For manual Xcode builds, set `GOOGLE_MAPS_API_KEY` in `ios/DeveloperApp/Config/ApiKeys.xcconfig`. If you use the Fastlane `beta` lane, set `GOOGLE_MAPS_API_KEY` in your environment before running it.
 
 ## 2 Building
 
-For building iOS apps, Mendix uses Fastlane. Fastlane is an all in one continuous integration tool that automates building and deploying.
-
-For building Android apps, the process is still manual.
+After installing dependencies and completing the setup, build the app for [iOS](#21-ios) or [Android](#22-android).
 
 ### 2.1 iOS
 
-iOS builds are produced via Fastlane.
+Build manually in Xcode, or configure Fastlane if you need to automate your builds.
 
-The configuration for Fastlane resides in `/ios/fastlane/Fastlane`. Currently three lanes are configured internal, build, and release:
+#### 2.1.1 Build Manually with Xcode
 
-- Internal should be used for internal test builds as in example detox
-- Beta pushes the resulting `ipa` to Test Flight
-- Release creates a new release in App Store Connect
+You do not need Fastlane to build or sign the app in Xcode.
 
-Currently submitting the app for review is a manual step, but this might change.
+1. Open `ios/DeveloperApp.xcworkspace` in Xcode, not the `.xcodeproj` file.
+1. In `ios/DeveloperApp/Config/DeveloperApp.xcconfig`, set `BUNDLE_IDENTIFIER` to your own bundle identifier. Use the same identifier you registered with Firebase.
+1. In the **DeveloperApp** target, open **Signing & Capabilities**. For a device build, select your Apple Developer team and configure signing. If you use automatic signing, select **Automatically manage signing**.
+1. Select the **DeveloperApp** scheme and an iOS simulator or connected device, then choose **Product** > **Run**.
 
-> ⚠️ For the **Beta** and **Release** lanes, before building, be sure to change the **VERSION_NUMBER** in the `Fastlane` config file manually.
+To distribute the app, select a device build destination and choose **Product** > **Archive**. In the Xcode Organizer, select the archive and choose **Distribute App** to export a signed `.ipa` or upload the build to App Store Connect for TestFlight or the App Store. Check [Apple's current submission requirements](https://developer.apple.com/app-store/submitting/) before uploading. An older branch may build locally with a toolchain that Apple no longer accepts for uploads. For details, see [Distributing your app for beta testing and releases](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases).
 
-#### 2.1.1 Build an App for Internal Testing
+#### 2.1.2 Build with Fastlane
 
-To build your app for internal testing, do the following:
+The repository's Fastlane configuration is set up for Mendix builds. Before using it for your app, adapt it to your project:
 
-1. Change directory into `/developerapp/ios`.
-1. Run the `fastlane internal` command to build your app.
-1. The output will reside in `/build/internal/output`, so grab your files from that directory.
+1. Follow the [Fastlane setup instructions for iOS](https://docs.fastlane.tools/getting-started/ios/setup/) to install Fastlane separately. The repository's `Gemfile` does not include it.
+1. Review [`ios/fastlane/Fastfile`](./ios/fastlane/Fastfile) and the other configuration files in `ios/fastlane`. Set your bundle identifier, signing team, certificates, and provisioning profiles. If your lane uses Fastlane Match, configure it to use your own signing assets. For uploads, configure [App Store Connect authentication](https://docs.fastlane.tools/getting-started/ios/authentication/) and provide the environment variables the lane requires.
+1. From `ios`, run the lane you configured. If you installed Fastlane with Bundler, use `bundle exec` with the bundle that includes Fastlane.
 
-#### 2.1.2 Releasing to TestFlight
-
-Change the VERSION_NUMBER in the `Fastlane` config file to your new version, then build:
-
-1. Change directory into `/developerapp/ios`.
-1. Run the `fastlane beta` command.
-
-The script will take considerable amount of time as it also waits for processing to finish, to release a TestFlight beta test.
-
-#### 2.1.3 Releasing to App Store
-
-Change the VERSION_NUMBER in the `Fastlane` config file to the new version, then build:
-
-1. Change directory into `/developerapp/ios`.
-1. Run the `fastlane release` command.
-
-The script will take considerable amount of time as it also waits for processing to finish, to release a TestFlight beta test.
+The `fastlane internal` command builds an `.ipa` for internal testing in `ios/builds/internal/output`. The `fastlane beta` command uses `APPLE_STORE_VERSION` in `Fastfile` and uploads the build to TestFlight. To release the app on the App Store, select the uploaded build and submit it for review in App Store Connect.
 
 ### 2.2 Android
 
 Android builds are made via Android Studio:
 
-1. Open Android Studio.
-1. Open `/app/build.gradle` and change the `versionName` to the new version and `versionCode` to an integer value higher than the last release build.
-1. Select `Build -> Generate Signed Bundle / APK`.
-1. Select the `APK` check box.
-1. On the next screen add the signing certificate.
-1. Select `developerappRelease` from the build variants, and tick `V1` and `V2` Signatures.
+1. Open the repository's `android` directory in Android Studio.
+1. In `android/app/build.gradle`, update `versionName` and set `versionCode` to an integer greater than the last release's version code.
+1. Choose **Build** > **Generate Signed Bundle / APK**, select **APK**, and configure signing. For details, see [Sign your app](https://developer.android.com/studio/publish/app-signing#sign_release).
+1. Select the `productionRelease` build variant.
 1. Build your Android app.
 
 ## 3 Set Up your Developer Environment
 
 ### 3.1 iOS
 
-iOS applications require XCode, so we assume you have the latest version installed and ready to use.
+For local development, follow [Build Manually with Xcode](#211-build-manually-with-xcode).
 
-Mendix uses CocoaPods to manage the iOS dependencies, which you can set up as follows:
+#### 3.1.1 When to Reinstall Dependencies
 
-1. To install CocoaPods on your system, run `sudo gem install cocoapods`.
-1. To install NPM dependencies, run `npm i`.
-1. Clean install the podfiles by running `npm run ios:clean-pod-install`
-1. Install provision profile and certificates by running `npm run ios:dev`, then enter your machine password.
-1. Open the project via the `*.xcworkspace` file (not the `xcodeproj`).
-
-#### 3.1.1 When to Re-Install CocoaPods
-
-From to time you must update the native dependencies. Therefore, it is important to re-install the node modules and CocoaPods in the following cases:
-
-- After a branch switch
-- If the app exhibits erratic or odd behavior
+After switching to this branch, follow [Install Dependencies](#123-install-dependencies) again.
 
 ### 3.2 Android
 
 Set up your developer environment for Android as follows:
 
 1. Install a recent Android Studio version.
-1. Open the project in `developerapp/android` as existing project or import it as Gradle project.
-1. [Update or install a recent SDK](https://developer.android.com/studio/intro/update#sdk-manager).
-1. [Install a recent NDK](https://developer.android.com/studio/projects/install-ndk).
-1. Switch the Build Variant in Android Studio (on the lower-left side) to `developerappDebug` unless it has been selected by default.
-1. Start a Gradle sync.
-1. If successful, the green play button should be usable.
+1. Open the repository's `android` directory in Android Studio.
+1. Install [Android SDK Platform 36](https://developer.android.com/studio/intro/update#sdk-manager) and the [NDK](https://developer.android.com/studio/projects/install-ndk) version specified in [`android/build.gradle`](./android/build.gradle).
+1. Select the `productionDebug` build variant and sync the Gradle project.
+1. Select an emulator or connected device, then choose **Run**.
 
-### 3.2.1 Remote Debugging
+#### 3.2.1 Remote Debugging
 
-To enable remote debugging, do the following:
+The Chrome-based [remote JavaScript debugger](https://reactnative.dev/docs/0.84/other-debugging-methods#remote-javascript-debugging-removed) is not available in React Native 0.84, which this branch uses. For current options for inspecting and debugging Mendix native apps, see [Debugging Native Apps](https://docs.mendix.com/refguide/mobile/distributing-mobile-apps/native-debug/).
 
-1. Fill in host with *<your_ip>:8080* (you can use *localhost:8080* if you are running in an emulator or simulator).
-1. Select **Enable dev mode checkbox/switch**.
-1. When the app loads, open the app menu:
-   - If you are running on a physical device: use a 3-tap long press or shake your device.
-   - If you are running on an iOS emulator: press <kbd>{CTRL}</kbd> + <kbd>{CMD}</kbd> + <kbd>{Z}</kbd>.
-   - If you are running on an Android emulator on Mac: press <kbd>{CMD}</kbd> + <kbd>{M}</kbd>.
-1. Select **Enable remote debugging** from the menu.
-1. After the Chrome screen pops up, change its URL to *localhost:8083/debugger-ui/*.
+#### 3.2.2 Connecting to the Mendix Runtime from an Android Emulator
 
-### 3.2.2 Build from Source
-
-Building from source is required to be able to debug React Native specific code.
-
-Building from source can be done as follows:
-
-1. Check out the React Native repo `https://github.com/facebook/react-native.git`.
-1. Paste the **Package** folder into the developer app's **node_modules/react-native** folder.
-1. Toggle `BUILD_RN_FROM_SOURCE=true` in `gradle.properties`.
-1. Clean and build app.
-
-### 3.2.3 Remote Debugging on an Android Emulator
-
-You cannot use `localhost`, as it points to the Android simulator instead of the host machine.
-To work around this, do one of the following:
-
-* Use `10.0.2.2:8080` as the URL.
-* Run `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:8083 tcp:8083` from your console.
+In the Android Emulator, `localhost` refers to the emulator, not the computer running Studio Pro. If the Mendix runtime is listening on port `8080`, use `http://10.0.2.2:8080` to reach it. Alternatively, run `adb reverse tcp:8080 tcp:8080` and use `http://localhost:8080` in the emulator.
 
 ## 4 Google Maps Configuration
 
 ### 4.1 iOS
 
-To configure Google Maps functionality, do the following:
-
-- To run a iOS FastLane script containing an API key, please define the variable `GOOGLE_MAPS_API_KEY` before beta lane. If you run it manually in XCode, change the API key in `ApiKeys.xcconfig` file.
+See [Integrate the API Key into an iOS Project](#1323-integrate-the-api-key-into-an-ios-project).
 
 ### 4.2 Android
 
-To configure Google Maps functionality, do the following:
-
-- To run Android a FastLane script containing an API key, please define the variables `FIREBASE_API_KEY_1` and `FIREBASE_API_KEY_2` before internal lane. This values can be find in the Firebase file when downloading it from the Firebase website. If you run it manually in Android Studio, change the API keys in the `google-services.json` file.
+See [Integrate the API Key into an Android Project](#1322-integrate-the-api-key-into-an-android-project) for Google Maps. `FIREBASE_API_KEY_1` and `FIREBASE_API_KEY_2` used by the Android Fastlane configuration are Firebase settings, not Google Maps API keys.
 
 ## 5 FAQ
 
@@ -444,7 +350,7 @@ If using Native Builder UI (which also creates native apps to use for testing), 
 1. In Studio Pro, click **App** > **Build Native Mobile App**.
 1. Click **Configure app for local building**.
 1. (Build type) Select a disk location for the native app source code.
-1. (Build type) Disable GitHub and App Center cloud services.
+1. (Build type) Disable GitHub.
 1. (Splash screens / App icon / Custom fonts) Use the default splash screen and app icons and no custom fonts (because we need the JavaScript bundle and project assets, this step isn't important but required).
 1. (App details) Select **Portrait** and **Landscape** for app's **orientation selection**.
 1. (App details) Select **Phones** and **Tablets** for app's **Device targets selection**.
