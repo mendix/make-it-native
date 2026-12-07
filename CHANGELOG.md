@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 -   Because of this update, the Barcode Scanner widget requires version 4.6.0 or above (Native Mobile Resources version 13.0.0 or above). Older versions of the widget will not work in this version of Make It Native.
 -   We updated react-native-video from v6.19.2 to v6.19.3.
 -   We removed the unused react-native-track-player library and its patch.
+-   We removed the react-native-geocoder library and its patch, since the Geocode and Reverse geocode actions of Nanoflow Commons and the Maps widget now use react-native-nitro-geolocation. Older versions of these actions and of the Maps widget can no longer geocode in this version of Make It Native.
 
 ### Fixes
 
