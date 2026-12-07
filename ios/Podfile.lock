@@ -1783,8 +1783,6 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-geocoder (0.5.0):
-    - React
   - react-native-google-maps (1.20.1):
     - Google-Maps-iOS-Utils (= 5.0.0)
     - GoogleMaps (= 8.4.0)
@@ -3073,7 +3071,6 @@ DEPENDENCIES:
   - react-native-blob-util (from `../node_modules/react-native-blob-util`)
   - "react-native-cameraroll (from `../node_modules/@react-native-camera-roll/camera-roll`)"
   - react-native-file-viewer-turbo (from `../node_modules/react-native-file-viewer-turbo`)
-  - react-native-geocoder (from `../node_modules/react-native-geocoder`)
   - react-native-google-maps (from `../node_modules/react-native-maps`)
   - react-native-image-picker (from `../node_modules/react-native-image-picker`)
   - react-native-maps (from `../node_modules/react-native-maps`)
@@ -3274,8 +3271,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@react-native-camera-roll/camera-roll"
   react-native-file-viewer-turbo:
     :path: "../node_modules/react-native-file-viewer-turbo"
-  react-native-geocoder:
-    :path: "../node_modules/react-native-geocoder"
   react-native-google-maps:
     :path: "../node_modules/react-native-maps"
   react-native-image-picker:
@@ -3491,7 +3486,6 @@ SPEC CHECKSUMS:
   react-native-blob-util: 5926090844c5d8081f065066cdb262854351777d
   react-native-cameraroll: bd1a177463acbba89365d09e81057294eba1e2f6
   react-native-file-viewer-turbo: 0da5fe2575b1c2e43ce8246fcd0fa9c3b097a72d
-  react-native-geocoder: bc977303c9c53cce36bcdb3c6f17e6832f86beb6
   react-native-google-maps: c4f5c5b2dda17e7cb2cb2b37a81f140b039b3e7e
   react-native-image-picker: 168d6972e50ea848defe4ac4c222faa9bc52aea0
   react-native-maps: 9febd31278b35cd21e4fad2cf6fa708993be5dab

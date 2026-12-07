@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Breaking
+
+-   We removed the react-native-geocoder library and its patch, since the Geocode and Reverse geocode actions of Nanoflow Commons and the Maps widget now use react-native-nitro-geolocation. Older versions of these actions and of the Maps widget can no longer geocode in this version of Make It Native.
+
 ### Fixes
 
 - We have fixed the textinputs hiding behind on-screen keyboard.
