@@ -1,0 +1,75 @@
+{
+    "schemaVersion": 1,
+    "defaultBranch": "main",
+    "protectedBranches": ["main", "master", "mx/**", "beta", "production"],
+    "commands": [
+        {
+            "program": "fastlane",
+            "args": [
+                "install_dev_certificate",
+                "internal",
+                "beta",
+                "beta_manually",
+                "promote_to_alpha",
+                "promote_to_production"
+            ],
+            "decision": "deny",
+            "reason": "signs or uploads a build"
+        },
+        {
+            "program": "fastlane",
+            "decision": "ask",
+            "reason": "runs a lane that builds with the repository signing setup"
+        },
+        {
+            "script": "ios:dev",
+            "decision": "deny",
+            "reason": "installs signing certificates through fastlane"
+        },
+        {
+            "script": "ios:debug",
+            "decision": "ask",
+            "reason": "runs a fastlane lane"
+        },
+        {
+            "script": "android:debug",
+            "decision": "ask",
+            "reason": "runs a fastlane lane"
+        },
+        {
+            "script": "snyk*",
+            "decision": "ask",
+            "reason": "uploads dependency data to an external service"
+        },
+        {
+            "path": "scripts/release-make-it-native.mjs",
+            "decision": "deny",
+            "reason": "runs the release script; maintainers only"
+        }
+    ],
+    "bypassMarkers": [],
+    "secretScan": {
+        "skipPaths": []
+    },
+    "conventions": {
+        "commit": "descriptive",
+        "changelog": [
+            {
+                "paths": "ios/**",
+                "file": "CHANGELOG.md"
+            },
+            {
+                "paths": "android/**",
+                "file": "CHANGELOG.md"
+            },
+            {
+                "paths": "patches/**",
+                "file": "CHANGELOG.md"
+            },
+            {
+                "paths": "package.json",
+                "file": "CHANGELOG.md"
+            }
+        ]
+    }
+}
