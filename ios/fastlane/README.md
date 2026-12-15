@@ -43,6 +43,16 @@ Builds and install DeveloperApp into the simulator
 
 This will use iPhone 15 Pro simulator with OS 17.5
 
+### ios ci_build
+
+```sh
+[bundle exec] fastlane ios ci_build
+```
+
+CI: unsigned Release build for the iOS Simulator (iPhone 17 Pro)
+
+Output: artifacts/DeveloperApp-simulator.zip in the repository root
+
 ### ios beta
 
 ```sh

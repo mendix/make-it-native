@@ -76,6 +76,37 @@ platform :ios do
     sh("open -a Simulator")
   end
 
+  desc "CI: unsigned Release build for the iOS Simulator (iPhone 17 Pro)"
+  desc "Output: artifacts/DeveloperApp-simulator.zip in the repository root"
+  lane :ci_build do
+    # Lane code runs in ios/fastlane, actions run in ios/, so use absolute paths
+    derived_data_path = File.expand_path("../build/ci")
+    artifacts_path = File.expand_path("../../artifacts")
+    google_maps_api_key = ENV["GOOGLE_MAPS_API_KEY"] || "GOOGLE_MAPS_API_KEY"
+
+    sh("npm", "ci", "--legacy-peer-deps")
+    cocoapods
+
+    gym(
+      scheme: "DeveloperApp",
+      configuration: "Release",
+      sdk: "iphonesimulator",
+      destination: "platform=iOS Simulator,name=iPhone 17 Pro",
+      skip_archive: true,
+      skip_package_ipa: true,
+      skip_package_pkg: true,
+      skip_codesigning: true,
+      # Command-line build settings override ApiKeys.xcconfig without editing tracked files
+      xcargs: "CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES GOOGLE_MAPS_API_KEY=#{google_maps_api_key.shellescape}",
+      derived_data_path: derived_data_path,
+    )
+
+    app_path = "#{derived_data_path}/Build/Products/Release-iphonesimulator/DeveloperApp.app"
+    UI.user_error!("Built app not found at #{app_path}") unless File.directory?(app_path)
+    FileUtils.mkdir_p(artifacts_path)
+    sh("ditto", "-c", "-k", "--keepParent", app_path, "#{artifacts_path}/DeveloperApp-simulator.zip")
+  end
+
   desc "Submit a new Beta Build to Apple TestFlight"
   desc "This will also make sure the profile is up to date"
   lane :beta do |options|

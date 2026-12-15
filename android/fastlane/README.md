@@ -23,6 +23,16 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 
 Build apk
 
+### android ci_build
+
+```sh
+[bundle exec] fastlane android ci_build
+```
+
+CI: unsigned Release APK (no signing properties are passed)
+
+Output: artifacts/ in the repository root (copied by after_all)
+
 ### android debug_internal
 
 ```sh

@@ -178,11 +178,11 @@ To distribute the app, select a device build destination and choose **Product** 
 
 The repository's Fastlane configuration is set up for Mendix builds. Before using it for your app, adapt it to your project:
 
-1. Follow the [Fastlane setup instructions for iOS](https://docs.fastlane.tools/getting-started/ios/setup/) to install Fastlane separately. The repository's `Gemfile` does not include it.
+1. Install Fastlane with Bundler: run `bundle install` in the repository root. The repository's `Gemfile` includes Fastlane.
 1. Review [`ios/fastlane/Fastfile`](./ios/fastlane/Fastfile) and the other configuration files in `ios/fastlane`. Set your bundle identifier, signing team, certificates, and provisioning profiles. If your lane uses Fastlane Match, configure it to use your own signing assets. For uploads, configure [App Store Connect authentication](https://docs.fastlane.tools/getting-started/ios/authentication/) and provide the environment variables the lane requires.
-1. From `ios`, run the lane you configured. If you installed Fastlane with Bundler, use `bundle exec` with the bundle that includes Fastlane.
+1. From `ios`, run the lane you configured with `bundle exec fastlane <lane>`.
 
-On `main`, `fastlane internal` builds an `.ipa` for internal testing in `ios/builds/internal/output`. The `fastlane beta` command uses `APPLE_STORE_VERSION` in `Fastfile` and uploads the build to TestFlight. To release the app on the App Store, select the uploaded build and submit it for review in App Store Connect.
+On `main`, `bundle exec fastlane ci_build` builds an unsigned Release app for the iOS Simulator in `artifacts/DeveloperApp-simulator.zip`. The [Build Make It Native](./.github/workflows/build.yml) GitHub Actions workflow runs this lane, and the Android `ci_build` lane, on pull requests. `fastlane internal` builds an `.ipa` for internal testing in `ios/builds/internal/output`. The `fastlane beta` command uses `APPLE_STORE_VERSION` in `Fastfile` and uploads the build to TestFlight. To release the app on the App Store, select the uploaded build and submit it for review in App Store Connect.
 
 ### 2.2 Android
 

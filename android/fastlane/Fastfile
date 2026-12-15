@@ -34,6 +34,17 @@ platform :android do
     gradle(task: "assemble", build_type: "Debug", flavor: "Production", flags: "--stacktrace", properties: gradleOptions)
   end
 
+  desc "CI: unsigned Release APK (no signing properties are passed)"
+  desc "Output: artifacts/ in the repository root (copied by after_all)"
+  lane :ci_build do
+    gradle(
+      task: "assemble",
+      build_type: "Release",
+      flavor: "Production",
+      flags: "--stacktrace",
+    )
+  end
+
   desc "Build apk and install in the simulator"
   lane :debug_internal do
     UI.message("Installing dependencies")
