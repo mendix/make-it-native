@@ -43,6 +43,16 @@ CI: signed Release APK + AAB (upload key from ANDROID_KEYSTORE_* env vars)
 
 Output: artifacts/ in the repository root (copied by after_all)
 
+### android upload_internal
+
+```sh
+[bundle exec] fastlane android upload_internal
+```
+
+CI: signed Release AAB uploaded to the Google Play internal testing track
+
+versionCode = highest on Google Play or in build.gradle + 1. Pass dry_run:true to build without uploading
+
 ### android debug_internal
 
 ```sh
