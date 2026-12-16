@@ -33,6 +33,16 @@ CI: unsigned Release APK (no signing properties are passed)
 
 Output: artifacts/ in the repository root (copied by after_all)
 
+### android signed_build
+
+```sh
+[bundle exec] fastlane android signed_build
+```
+
+CI: signed Release APK + AAB (upload key from ANDROID_KEYSTORE_* env vars)
+
+Output: artifacts/ in the repository root (copied by after_all)
+
 ### android debug_internal
 
 ```sh

@@ -45,6 +45,28 @@ platform :android do
     )
   end
 
+  desc "CI: signed Release APK + AAB (upload key from ANDROID_KEYSTORE_* env vars)"
+  desc "Output: artifacts/ in the repository root (copied by after_all)"
+  lane :signed_build do
+    keystore_path = File.expand_path(ENV["ANDROID_KEYSTORE_PATH"].to_s)
+    UI.user_error!("Keystore not found: set ANDROID_KEYSTORE_PATH") unless File.file?(keystore_path)
+    %w[ANDROID_KEYSTORE_PASSWORD ANDROID_KEYSTORE_ALIAS ANDROID_KEYSTORE_KEY_PASSWORD].each do |name|
+      UI.user_error!("#{name} is not set") if ENV[name].to_s.empty?
+    end
+
+    gradle(
+      tasks: ["assembleProductionRelease", "bundleProductionRelease"],
+      flags: "--stacktrace",
+      print_command: false, # keeps the passwords out of the log
+      properties: {
+        "android.injected.signing.store.file" => keystore_path,
+        "android.injected.signing.store.password" => ENV["ANDROID_KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["ANDROID_KEYSTORE_ALIAS"],
+        "android.injected.signing.key.password" => ENV["ANDROID_KEYSTORE_KEY_PASSWORD"],
+      },
+    )
+  end
+
   desc "Build apk and install in the simulator"
   lane :debug_internal do
     UI.message("Installing dependencies")
