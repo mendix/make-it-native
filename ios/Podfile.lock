@@ -189,7 +189,7 @@ PODS:
   - libwebp/sharpyuv (1.5.0)
   - libwebp/webp (1.5.0):
     - libwebp/sharpyuv
-  - MendixNative (0.3.5):
+  - MendixNative (0.3.6):
     - DoubleConversion
     - glog
     - hermes-engine
@@ -3013,7 +3013,7 @@ SPEC CHECKSUMS:
   hermes-engine: 2771b98fb813fdc6f92edd7c9c0035ecabf9fee7
   IQKeyboardManager: c8665b3396bd0b79402b4c573eac345a31c7d485
   libwebp: 02b23773aedb6ff1fd38cec7a77b81414c6842a8
-  MendixNative: 66ae32c9f9af2d92476a70cc56d5560df1f50353
+  MendixNative: 2bc221d56fbd18528d22518fc6674c5544a84f55
   MultiplatformBleAdapter: 5a6a897b006764392f9cef785e4360f54fb9477d
   nanopb: 438bc412db1928dac798aa6fd75726007be04262
   op-sqlite: 12554de3e1a0cb86cbad3cf1f0c50450f57d3855
@@ -3127,4 +3127,4 @@ SPEC CHECKSUMS:
 
 PODFILE CHECKSUM: e345a1374d9a6b234a8f7625b0aefbe77233339f
 
-COCOAPODS: 1.17.0
+COCOAPODS: 1.16.2
