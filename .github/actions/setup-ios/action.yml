@@ -1,0 +1,44 @@
+name: 'Set up iOS build'
+description: 'Xcode 26.4, Node, Ruby (bundler), the Pods cache and the Firebase config for an iOS fastlane build'
+
+inputs:
+  google-service-info-plist-base64:
+    description: 'Base64-encoded ios/DeveloperApp/GoogleService-Info.plist'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Select Xcode 26.4
+      shell: bash
+      run: |
+        XCODE_APP=$(ls -d /Applications/Xcode_26.4*.app 2>/dev/null | sort -V | tail -1)
+        if [ -z "$XCODE_APP" ]; then echo "::error::Xcode 26.4 not found on runner"; ls -d /Applications/Xcode*.app; exit 1; fi
+        sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+        xcodebuild -version
+
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 #v4
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 #v1.349.0
+      with:
+        ruby-version: "3.3"
+        bundler-cache: true
+
+    - name: Cache Pods
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+      with:
+        path: ios/Pods
+        key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock') }}
+
+    - name: Write Firebase config
+      shell: bash
+      env:
+        GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ inputs.google-service-info-plist-base64 }}
+      run: |
+        if [ -z "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then echo "::error::Secret GOOGLE_SERVICE_INFO_PLIST_BASE64 is not set"; exit 1; fi
+        echo "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > ios/DeveloperApp/GoogleService-Info.plist
