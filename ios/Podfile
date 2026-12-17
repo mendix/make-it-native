@@ -61,7 +61,7 @@ target 'DeveloperApp' do
   pod 'GoogleDataTransport',    :modular_headers => true
   pod 'nanopb',                 :modular_headers => true
   
-  pod 'IQKeyboardManager'
+  pod 'IQKeyboardManager', :modular_headers => true
   pod 'SSZipArchive'
   pod 'RNCAsyncStorage', :path=> "../node_modules/@react-native-async-storage/async-storage", :modular_headers => true
   pod 'QRCodeReader.swift', '~> 10.1.0'
