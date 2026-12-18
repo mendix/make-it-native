@@ -1,0 +1,108 @@
+# Build Make It Native: signing assets and renewals
+
+The [Build Make It Native](./build.yml) workflow signs and uploads the apps with assets stored as GitHub secrets. Some of these assets expire. When one expires, the upload jobs fail, so renew them before the dates below.
+
+## What expires
+
+| Asset | Expires | Used by | Secret(s) |
+|---|---|---|---|
+| iOS distribution certificate: Apple Distribution: Mendix Technology B.V. (BC32QNM6AD) | **27 Oct 2027**, then every year | TestFlight upload | `IOS_DISTRIBUTION_CERT_P12_BASE64`, `IOS_DISTRIBUTION_CERT_PASSWORD` |
+| iOS App Store provisioning profile: Fastlane Github Make it Native ProvisioningProfile | **27 Oct 2027**, then every year, or as soon as its certificate is revoked | TestFlight upload | `IOS_APPSTORE_PROFILE_BASE64` |
+| Apple Developer Program membership (team BC32QNM6AD) | Every year, on the membership renewal date | Everything on Apple's side | none |
+| App Store Connect API key | Never (until revoked) | TestFlight upload | `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_BASE64` |
+| Google Play service account key: `fastlane-supply@mendix-developerapp.iam.gserviceaccount.com` | Never, unless a Google Cloud policy sets key expiry | Google Play upload | `GOOGLE_PLAY_JSON_KEY` |
+| Android upload key, alias `key0` | 20 Jun 2048 | Every Android build | `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEYSTORE_KEY_PASSWORD` |
+
+Set a calendar reminder **one month before 27 Oct 2027** to renew the iOS certificate and profile together.
+
+The workflow doesn't use an Apple **development** certificate. Developers only need their own development certificates to run the app on a device from Xcode. Those are managed in Xcode, not in this workflow.
+
+## Where the secrets live
+
+- **Repository secrets** are readable by every job, including pull request builds: the Android signing secrets, the Firebase configs and the Google Maps keys.
+- **`production` environment secrets** are readable only by the upload jobs, and only after a required reviewer approves the run: the Google Play key, the iOS certificate and profile, and the App Store Connect API key. To see them, go to **Settings → Environments → production**.
+
+Secret values can't be read back from GitHub. To renew one, create the new file and overwrite the secret. Run all commands below from the repository root, and keep the files in `ios/keystores/` or `android/keystores/`, which git ignores. When you're done, delete the local copies or move them to the team's password manager.
+
+## Renew the iOS distribution certificate and profile (every year)
+
+The profile is tied to one certificate, so a new certificate always needs a new profile too. If only the profile expires, start at step 4.
+
+1. **Create a certificate signing request.** On a Mac, open Keychain Access and choose **Keychain Access → Certificate Assistant → Request a Certificate From a Certificate Authority**. Enter your email, choose **Saved to disk**, and save the `.certSigningRequest` file. Keychain Access stores the new private key in your login keychain.
+2. **Create the certificate.** In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/certificates/list), click **+**, choose **Apple Distribution**, upload the request and download the `.cer` file. Double-click the file to add it to your keychain.
+   - Don't revoke the old certificate until the new one is working. Revoking it immediately invalidates every profile that uses it.
+   - Apple allows only a few distribution certificates per team. If you hit the limit, ask a team admin which old certificate can go.
+3. **Export the certificate as `.p12`.** In Keychain Access, open **login → My Certificates**. Find the new "Apple Distribution: Mendix Technology B.V. (BC32QNM6AD)". It must show a private key underneath, which is the case on the Mac that created the request. Right-click it, choose **Export**, save it as `ios/keystores/Certificates.p12`, and set a strong password.
+4. **Update the profile.** In [Profiles](https://developer.apple.com/account/resources/profiles/list), open **Fastlane Github Make it Native ProvisioningProfile**. Click **Edit**, select the **new** certificate, save, and download it as `ios/keystores/appstore.mobileprovision`.
+   - If the profile has already expired, create a new one instead: click **+**, choose **App Store Connect**, then App ID `com.mendix.developerapp.native.mx10` and the new certificate. You can choose any name, because the lane reads it from the file.
+5. **Check that the certificate and profile belong together.** This prints only public information:
+   ```sh
+   security cms -D -i ios/keystores/appstore.mobileprovision > /tmp/profile.plist
+   /usr/libexec/PlistBuddy -c "Print :Name" -c "Print :ExpirationDate" -c "Print :Entitlements:application-identifier" /tmp/profile.plist
+   python3 -I -c "import plistlib,hashlib; print('profile cert SHA-1:', hashlib.sha1(plistlib.load(open('/tmp/profile.plist','rb'))['DeveloperCertificates'][0]).hexdigest().upper())"
+   read -rs P12_PASS && export P12_PASS   # type the .p12 password; it is not shown
+   openssl pkcs12 -legacy -in ios/keystores/Certificates.p12 -passin env:P12_PASS -nokeys -clcerts | openssl x509 -noout -subject -enddate -fingerprint -sha1
+   ```
+   The two SHA-1 values must match. The application identifier must be `BC32QNM6AD.com.mendix.developerapp.native.mx10`. Keychain Access exports `.p12` files in a format that OpenSSL 3 reads only with `-legacy`.
+6. **Update the secrets.** The password command prompts for the value without showing it.
+   ```sh
+   base64 -i ios/keystores/Certificates.p12 | gh secret set IOS_DISTRIBUTION_CERT_P12_BASE64 --env production
+   gh secret set IOS_DISTRIBUTION_CERT_PASSWORD --env production
+   base64 -i ios/keystores/appstore.mobileprovision | gh secret set IOS_APPSTORE_PROFILE_BASE64 --env production
+   ```
+7. **Verify.** You can either:
+   - Run the workflow with **upload_to_testflight**, approve it, and check that the build appears in TestFlight. This uploads a real TestFlight build.
+   - Run the lane locally without uploading. From `ios`, set `IOS_DISTRIBUTION_CERT_PATH`, `IOS_APPSTORE_PROFILE_PATH` and `IOS_DISTRIBUTION_CERT_PASSWORD`, then run `bundle exec fastlane upload_testflight dry_run:true`. Afterwards, revert the signing changes the lane makes with `git checkout ios/developerapp.xcodeproj/project.pbxproj`.
+8. Once the new certificate works, you can revoke the old one, if nothing else still uses it.
+
+## Rotate the App Store Connect API key (when needed)
+
+The key doesn't expire. Rotate it if it may have leaked, or when the person who created it leaves the team.
+
+1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API → Team Keys**. Click **+** and choose the **App Manager** role. Download the `.p8` file to `ios/keystores/`. Apple lets you download it only once. Note the **Key ID** and the **Issuer ID** shown on that page.
+2. Update the secrets:
+   ```sh
+   gh secret set APP_STORE_CONNECT_API_KEY_ID --env production       # paste the Key ID
+   gh secret set APP_STORE_CONNECT_API_ISSUER_ID --env production    # paste the Issuer ID
+   base64 -i ios/keystores/AuthKey_<KEYID>.p8 | tr -d '\n' | gh secret set APP_STORE_CONNECT_API_KEY_BASE64 --env production
+   ```
+3. Verify with an **upload_to_testflight** run, then revoke the old key on the same page.
+
+## Rotate the Google Play service account key (when needed)
+
+The key doesn't expire. Rotate it if it may have leaked, or if Google Cloud reports that it is expiring.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/iam-admin/serviceaccounts), open project **mendix-developerapp**. Open `fastlane-supply@mendix-developerapp.iam.gserviceaccount.com`, then **Keys → Add key → Create new key → JSON**.
+2. Update the secret:
+   ```sh
+   gh secret set GOOGLE_PLAY_JSON_KEY --env production < path/to/new-key.json
+   ```
+3. Check the connection without uploading anything:
+   ```sh
+   cd android && bundle exec fastlane run validate_play_store_json_key json_key:path/to/new-key.json
+   ```
+4. Delete the old key under **Keys** in Google Cloud, then delete the local JSON file.
+
+The service account's access to the app is set in **Play Console → Users and permissions**, not in Google Cloud. A new key doesn't change that access.
+
+## Android upload key (valid until 2048)
+
+There's nothing to renew. If the keystore or its passwords are lost or leaked:
+1. Create a new upload key.
+2. Ask Google to reset it in **Play Console → Test and release → App integrity → App signing → Request upload key reset**.
+3. Once Google confirms, update the 4 `ANDROID_*` secrets:
+   ```sh
+   base64 -i android/keystores/upload.keystore | gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64
+   gh secret set ANDROID_KEYSTORE_ALIAS
+   gh secret set ANDROID_KEYSTORE_PASSWORD
+   gh secret set ANDROID_KEYSTORE_KEY_PASSWORD
+   ```
+4. The SHA-256 of the new upload certificate must match **Upload key certificate** on the App signing page.
+
+## Other recurring updates
+
+These aren't secrets, but they come back every year and can block uploads:
+
+- **Apple's minimum Xcode for uploads.** Each spring, App Store Connect starts requiring a newer Xcode and SDK. The workflow pins Xcode 26.4 in [`setup-ios`](../actions/setup-ios/action.yml). When Apple raises the minimum, or the GitHub macOS runner image drops that Xcode, update the pin there. Also update the simulator name in the iOS `ci_build` lane (`ios/fastlane/Fastfile`).
+- **Google Play's target API level.** Each year, usually by 31 August, app updates must target a recent Android API level. Raise `targetSdkVersion` in [`android/build.gradle`](../../android/build.gradle) in time.
+- **Google Maps keys.** `ANDROID_GOOGLE_MAPS_API_KEY` and `IOS_GOOGLE_MAPS_API_KEY` don't expire, but they currently hold placeholder values. Set the real keys with `gh secret set <NAME>`.
