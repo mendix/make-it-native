@@ -1,0 +1,211 @@
+name: Build Make It Native
+
+# Android: signed Release APK + AAB (upload key) via the fastlane `signed_build` lane.
+# iOS: unsigned Release Simulator build via the fastlane `ci_build` lane.
+# Manual runs with upload_to_play: signed AAB to the Google Play internal testing track via `upload_internal`.
+# Manual runs with upload_to_testflight: signed App Store IPA uploaded to TestFlight via `upload_testflight`.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      upload_to_play:
+        description: "Upload a signed AAB to the Google Play internal testing track (needs approval)"
+        type: boolean
+        default: false
+      upload_to_testflight:
+        description: "Upload a signed IPA to TestFlight (needs approval)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a run that is uploading to Google Play or TestFlight
+  cancel-in-progress: ${{ !inputs.upload_to_play && !inputs.upload_to_testflight }}
+
+env:
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
+  FASTLANE_HIDE_CHANGELOG: "1"
+
+jobs:
+  android:
+    name: Android (signed Release APK + AAB)
+    # Fork PRs have no access to secrets, so skip them
+    if: (github.event_name == 'workflow_dispatch' && !inputs.upload_to_play) || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
+
+      - name: Set up Android build
+        uses: ./.github/actions/setup-android
+        with:
+          google-services-json-base64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          google-maps-api-key: ${{ secrets.ANDROID_GOOGLE_MAPS_API_KEY }}
+
+      - name: Decode signing keystore
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" ]; then echo "::error::Secret ANDROID_UPLOAD_KEYSTORE_BASE64 is not set"; exit 1; fi
+          echo "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+
+      - name: Build
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}
+        run: bundle exec fastlane signed_build
+
+      - name: Verify signatures
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in artifacts/*-release.apk; do "$APKSIGNER" verify --print-certs "$apk" | grep -v "^WARNING"; done
+          for aab in artifacts/*-release.aab; do
+            keytool -printcert -jarfile "$aab" | grep -E "Owner|SHA256:" || { echo "::error::$aab is not signed"; exit 1; }
+          done
+
+      - name: Upload APK and AAB
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: android-release-signed
+          path: |
+            artifacts/*-release.apk
+            artifacts/*-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  android-upload:
+    name: Android (upload AAB to Google Play internal testing)
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_to_play
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Required reviewers on this environment approve the upload; GOOGLE_PLAY_JSON_KEY is an environment secret
+    environment: production
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
+
+      - name: Set up Android build
+        uses: ./.github/actions/setup-android
+        with:
+          google-services-json-base64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          google-maps-api-key: ${{ secrets.ANDROID_GOOGLE_MAPS_API_KEY }}
+
+      - name: Decode signing keystore
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" ]; then echo "::error::Secret ANDROID_UPLOAD_KEYSTORE_BASE64 is not set"; exit 1; fi
+          echo "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+
+      - name: Build and upload to Google Play
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_JSON_KEY }}
+        run: |
+          if [ -z "$SUPPLY_JSON_KEY_DATA" ]; then echo "::error::Secret GOOGLE_PLAY_JSON_KEY is not set in the production environment"; exit 1; fi
+          bundle exec fastlane upload_internal
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: android-play-internal
+          path: artifacts/*-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iOS (unsigned Release Simulator build)
+    # Fork PRs have no access to secrets, so skip them
+    if: (github.event_name == 'workflow_dispatch' && !inputs.upload_to_testflight) || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # gym runs `xcodebuild -showBuildSettings` first; the default 3s base timeout is too short on hosted runners
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
+      FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
+
+      - name: Set up iOS build
+        uses: ./.github/actions/setup-ios
+        with:
+          google-service-info-plist-base64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+
+      - name: Build
+        working-directory: ios
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.IOS_GOOGLE_MAPS_API_KEY }}
+        run: bundle exec fastlane ci_build
+
+      - name: Upload Simulator app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: ios-simulator-release
+          path: artifacts/DeveloperApp-simulator.zip
+          if-no-files-found: error
+
+  ios-testflight:
+    name: iOS (upload IPA to TestFlight)
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_to_testflight
+    runs-on: macos-26
+    timeout-minutes: 90
+    # Required reviewers on this environment approve the upload; the signing files and the API key are environment secrets
+    environment: production
+    env:
+      # gym runs `xcodebuild -showBuildSettings` first; the default 3s base timeout is too short on hosted runners
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
+      FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "4"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
+
+      - name: Set up iOS build
+        uses: ./.github/actions/setup-ios
+        with:
+          google-service-info-plist-base64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+
+      - name: Decode signing certificate and provisioning profile
+        env:
+          IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
+          IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$IOS_DISTRIBUTION_CERT_P12_BASE64" ]; then echo "::error::Secret IOS_DISTRIBUTION_CERT_P12_BASE64 is not set in the production environment"; exit 1; fi
+          if [ -z "$IOS_APPSTORE_PROFILE_BASE64" ]; then echo "::error::Secret IOS_APPSTORE_PROFILE_BASE64 is not set in the production environment"; exit 1; fi
+          echo "$IOS_DISTRIBUTION_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
+          echo "$IOS_APPSTORE_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/appstore.mobileprovision"
+
+      - name: Build and upload to TestFlight
+        working-directory: ios
+        env:
+          IOS_DISTRIBUTION_CERT_PATH: ${{ runner.temp }}/distribution.p12
+          IOS_APPSTORE_PROFILE_PATH: ${{ runner.temp }}/appstore.mobileprovision
+          IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.IOS_GOOGLE_MAPS_API_KEY }}
+        run: |
+          for name in IOS_DISTRIBUTION_CERT_PASSWORD APP_STORE_CONNECT_API_KEY_KEY_ID APP_STORE_CONNECT_API_KEY_ISSUER_ID APP_STORE_CONNECT_API_KEY_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::$name is empty: check the production environment secrets"; exit 1; fi
+          done
+          bundle exec fastlane upload_testflight
+
+      - name: Upload IPA and dSYM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: ios-testflight
+          path: |
+            artifacts/DeveloperApp.ipa
+            artifacts/DeveloperApp.app.dSYM.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -43,6 +43,30 @@ Builds and install DeveloperApp into the simulator
 
 This will use iPhone 15 Pro simulator with OS 17.5
 
+### ios ci_build
+
+```sh
+[bundle exec] fastlane ios ci_build
+```
+
+CI: unsigned Release build for the iOS Simulator (iPhone 17 Pro)
+
+Output: artifacts/DeveloperApp-simulator.zip in the repository root
+
+### ios upload_testflight
+
+```sh
+[bundle exec] fastlane ios upload_testflight
+```
+
+CI: signed App Store IPA uploaded to TestFlight (upload only, no tester groups)
+
+Signing files from IOS_DISTRIBUTION_CERT_PATH / IOS_APPSTORE_PROFILE_PATH, API key from APP_STORE_CONNECT_API_KEY_* env vars
+
+Build number = highest on TestFlight or in the project + 1. Pass dry_run:true to build without uploading
+
+Output: artifacts/DeveloperApp.ipa and DeveloperApp.app.dSYM.zip in the repository root
+
 ### ios beta
 
 ```sh
