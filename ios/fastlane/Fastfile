@@ -111,7 +111,7 @@ platform :ios do
 
   desc "CI: signed App Store IPA uploaded to TestFlight (upload only, no tester groups)"
   desc "Signing files from IOS_DISTRIBUTION_CERT_PATH / IOS_APPSTORE_PROFILE_PATH, API key from APP_STORE_CONNECT_API_KEY_* env vars"
-  desc "Build number = highest on TestFlight or in the project + 1. Pass dry_run:true to build without uploading"
+  desc "Build number = highest on TestFlight (any version) or in the project + 1. Pass dry_run:true to build without uploading"
   desc "Output: artifacts/DeveloperApp.ipa and DeveloperApp.app.dSYM.zip in the repository root"
   lane :upload_testflight do |options|
     certificate_path = File.expand_path(ENV["IOS_DISTRIBUTION_CERT_PATH"].to_s)
@@ -160,7 +160,15 @@ platform :ios do
         profile_name: profile_name,
       )
 
-      testflight_build_number = use_app_store_connect ? latest_testflight_build_number(version: APPLE_STORE_VERSION, initial_build_number: 0) : 0
+      # Highest build number on TestFlight across all versions (not only APPLE_STORE_VERSION), so build numbers never repeat
+      testflight_build_number = if use_app_store_connect
+        [
+          latest_testflight_build_number(initial_build_number: 0),
+          latest_testflight_build_number(version: APPLE_STORE_VERSION, initial_build_number: 0),
+        ].max
+      else
+        0
+      end
       project_build_number = get_build_number(xcodeproj: "developerapp.xcodeproj").to_i
       build_number = [testflight_build_number, project_build_number].max + 1
       UI.message("Building #{APPLE_STORE_VERSION} (#{build_number}) with profile '#{profile_name}'")
