@@ -1,7 +1,10 @@
 name: 'Set up iOS build'
-description: 'Xcode 26.4, Node, Ruby (bundler), the Pods cache and the Firebase config for an iOS fastlane build'
+description: 'Xcode, Node, Ruby (bundler), the Pods cache and the Firebase config for an iOS fastlane build'
 
 inputs:
+  xcode-version:
+    description: 'Xcode version to select, for example 26.4 (matches /Applications/Xcode_<version>*.app)'
+    required: true
   google-service-info-plist-base64:
     description: 'Base64-encoded ios/DeveloperApp/GoogleService-Info.plist'
     required: true
@@ -9,11 +12,20 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Select Xcode 26.4
+    - name: Select Xcode ${{ inputs.xcode-version }}
       shell: bash
+      env:
+        XCODE_VERSION: ${{ inputs.xcode-version }}
       run: |
-        XCODE_APP=$(ls -d /Applications/Xcode_26.4*.app 2>/dev/null | sort -V | tail -1)
-        if [ -z "$XCODE_APP" ]; then echo "::error::Xcode 26.4 not found on runner"; ls -d /Applications/Xcode*.app; exit 1; fi
+        # Prefer the exact app (runner images add Xcode_<major.minor>.app symlinks), otherwise the newest
+        # Xcode_<version>.* that isn't a beta or release candidate. 27.1 never matches 27.10.
+        XCODE_APP="/Applications/Xcode_${XCODE_VERSION}.app"
+        if [ ! -d "$XCODE_APP" ]; then
+          XCODE_APP=$(ls -d /Applications/Xcode_"$XCODE_VERSION".*.app 2>/dev/null | grep -viE 'beta|release_candidate' | sort -V | tail -1)
+        fi
+        if [ -z "$XCODE_APP" ]; then echo "::error::Xcode $XCODE_VERSION not found on this runner image (check XCODE_VERSION and IOS_RUNNER in build.yml)"; ls -d /Applications/Xcode*.app; exit 1; fi
+        XCODE_REAL=$(cd "$XCODE_APP" && pwd -P)
+        if echo "$XCODE_REAL" | grep -qiE 'beta|release_candidate'; then echo "::warning::$XCODE_APP is a pre-release Xcode ($XCODE_REAL)"; fi
         sudo xcode-select -s "$XCODE_APP/Contents/Developer"
         xcodebuild -version
 
