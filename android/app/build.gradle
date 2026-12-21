@@ -46,8 +46,9 @@ android {
         applicationId "com.mendix.developerapp.mx10"
         minSdkVersion rootProject.minSdkVersion
         targetSdkVersion rootProject.targetSdkVersion
-        versionCode 639
-        versionName "11.17.0"
+        // fastlane upload_internal passes -PversionCode / -PversionName; other builds use the values below
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 639
+        versionName project.hasProperty("versionName") ? project.property("versionName") : "11.17.0"
         missingDimensionStrategy "react-native-camera", "general"
         testBuildType System.getProperty("testBuildType", "debug")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
