@@ -103,7 +103,7 @@ There's nothing to renew. If the keystore or its passwords are lost or leaked:
 
 These aren't secrets, but they come back every year and can block uploads:
 
-- **Apple's minimum Xcode for uploads.** Each spring, App Store Connect starts requiring a newer Xcode and SDK. The workflow pins Xcode 26.4 in [`setup-ios`](../actions/setup-ios/action.yml). When Apple raises the minimum, or the GitHub macOS runner image drops that Xcode, update the pin there. Also update the simulator name in the iOS `ci_build` lane (`ios/fastlane/Fastfile`).
+- **Apple's minimum Xcode for uploads.** Each spring, App Store Connect starts requiring a newer Xcode and SDK. The workflow pins Xcode 26.4 with `XCODE_VERSION` at the top of [`build.yml`](build.yml). When Apple raises the minimum, or the GitHub macOS runner image drops that Xcode, update it there. Also update `IOS_SIMULATOR` next to it if the new Xcode doesn't include that simulator. Both iOS jobs and the `ci_build` lane read these two values.
 - **Google Play's target API level.** Each year, usually by 31 August, app updates must target a recent Android API level. Raise `targetSdkVersion` in [`android/build.gradle`](../../android/build.gradle) in time.
 - **Google Maps keys.** `ANDROID_GOOGLE_MAPS_API_KEY` and `IOS_GOOGLE_MAPS_API_KEY` don't expire, but they currently hold placeholder values. Set the real keys with `gh secret set <NAME>`.
 

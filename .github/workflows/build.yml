@@ -30,6 +30,10 @@ concurrency:
 env:
   FASTLANE_SKIP_UPDATE_CHECK: "1"
   FASTLANE_HIDE_CHANGELOG: "1"
+  # iOS toolchain: bump these when Apple raises the minimum Xcode for uploads or the macOS runner image changes.
+  # XCODE_VERSION must be installed on the macos-26 runner image; IOS_SIMULATOR must exist in that Xcode.
+  XCODE_VERSION: "26.4"
+  IOS_SIMULATOR: "iPhone 17 Pro"
 
 jobs:
   android:
@@ -140,6 +144,7 @@ jobs:
       - name: Set up iOS build
         uses: ./.github/actions/setup-ios
         with:
+          xcode-version: ${{ env.XCODE_VERSION }}
           google-service-info-plist-base64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
 
       - name: Build
@@ -172,6 +177,7 @@ jobs:
       - name: Set up iOS build
         uses: ./.github/actions/setup-ios
         with:
+          xcode-version: ${{ env.XCODE_VERSION }}
           google-service-info-plist-base64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
 
       - name: Decode signing certificate and provisioning profile

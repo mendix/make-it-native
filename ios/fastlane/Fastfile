@@ -78,13 +78,15 @@ platform :ios do
     sh("open -a Simulator")
   end
 
-  desc "CI: unsigned Release build for the iOS Simulator (iPhone 17 Pro)"
+  desc "CI: unsigned Release build for the iOS Simulator (IOS_SIMULATOR, default iPhone 17 Pro)"
   desc "Output: artifacts/DeveloperApp-simulator.zip in the repository root"
   lane :ci_build do
     # Lane code runs in ios/fastlane, actions run in ios/, so use absolute paths
     derived_data_path = File.expand_path("../build/ci")
     artifacts_path = File.expand_path("../../artifacts")
     google_maps_api_key = ENV["GOOGLE_MAPS_API_KEY"] || "GOOGLE_MAPS_API_KEY"
+    # Set in .github/workflows/build.yml; the default keeps local runs working
+    simulator = ENV.fetch("IOS_SIMULATOR", "iPhone 17 Pro")
 
     sh("npm", "ci", "--legacy-peer-deps")
     cocoapods
@@ -93,7 +95,7 @@ platform :ios do
       scheme: "DeveloperApp",
       configuration: "Release",
       sdk: "iphonesimulator",
-      destination: "platform=iOS Simulator,name=iPhone 17 Pro",
+      destination: "platform=iOS Simulator,name=#{simulator}",
       skip_archive: true,
       skip_package_ipa: true,
       skip_package_pkg: true,
