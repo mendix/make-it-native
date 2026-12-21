@@ -15,6 +15,12 @@ BUILD_NUMBER = 1
 ORIGINAL_CHANGELOG_PATH = "../../CHANGELOG.ios.txt"
 FASTLANE_CHANGELOG_PATH = "./metadata/default/release_notes.txt"
 
+# Writes key=value lines for later jobs when running on GitHub Actions
+def github_output(values)
+  return if ENV["GITHUB_OUTPUT"].to_s.empty?
+  File.open(ENV["GITHUB_OUTPUT"], "a") { |file| values.each { |key, value| file.puts("#{key}=#{value}") } }
+end
+
 platform :ios do
   lane :install_dev_certificate do
     # Improve DX. We cannot use an empty password, so we use the public password.
@@ -114,6 +120,7 @@ platform :ios do
   desc "CI: signed App Store IPA uploaded to TestFlight (upload only, no tester groups)"
   desc "Signing files from IOS_DISTRIBUTION_CERT_PATH / IOS_APPSTORE_PROFILE_PATH, API key from APP_STORE_CONNECT_API_KEY_* env vars"
   desc "Build number = highest on TestFlight (any version) or in the project + 1. Pass dry_run:true to build without uploading"
+  desc "version_name:<x.y.z> overrides package.json store-versions.apple-store (the workflow passes it for version_bump)"
   desc "Output: artifacts/DeveloperApp.ipa and DeveloperApp.app.dSYM.zip in the repository root"
   lane :upload_testflight do |options|
     certificate_path = File.expand_path(ENV["IOS_DISTRIBUTION_CERT_PATH"].to_s)
@@ -121,6 +128,8 @@ platform :ios do
     UI.user_error!("Certificate not found: set IOS_DISTRIBUTION_CERT_PATH") unless File.file?(certificate_path)
     UI.user_error!("Provisioning profile not found: set IOS_APPSTORE_PROFILE_PATH") unless File.file?(profile_path)
     UI.user_error!("IOS_DISTRIBUTION_CERT_PASSWORD is not set") if ENV["IOS_DISTRIBUTION_CERT_PASSWORD"].to_s.empty?
+    version_name = (options[:version_name] || APPLE_STORE_VERSION).to_s
+    UI.user_error!("version_name '#{version_name}' is not x.y.z") unless version_name.match?(/\A\d+\.\d+\.\d+\z/)
 
     # Lane code runs in ios/fastlane, actions run in ios/, so use absolute paths
     output_path = File.expand_path("../build/testflight")
@@ -162,18 +171,18 @@ platform :ios do
         profile_name: profile_name,
       )
 
-      # Highest build number on TestFlight across all versions (not only APPLE_STORE_VERSION), so build numbers never repeat
+      # Highest build number on TestFlight across all versions (not only version_name), so build numbers never repeat
       testflight_build_number = if use_app_store_connect
         [
           latest_testflight_build_number(initial_build_number: 0),
-          latest_testflight_build_number(version: APPLE_STORE_VERSION, initial_build_number: 0),
+          latest_testflight_build_number(version: version_name, initial_build_number: 0),
         ].max
       else
         0
       end
       project_build_number = get_build_number(xcodeproj: "developerapp.xcodeproj").to_i
       build_number = [testflight_build_number, project_build_number].max + 1
-      UI.message("Building #{APPLE_STORE_VERSION} (#{build_number}) with profile '#{profile_name}'")
+      UI.message("Building #{version_name} (#{build_number}) with profile '#{profile_name}'")
 
       gym(
         scheme: "DeveloperApp",
@@ -183,7 +192,7 @@ platform :ios do
         output_directory: output_path,
         output_name: "DeveloperApp",
         # Command-line build settings: version and Maps key without editing tracked files
-        xcargs: "MARKETING_VERSION=#{APPLE_STORE_VERSION.shellescape} CURRENT_PROJECT_VERSION=#{build_number} GOOGLE_MAPS_API_KEY=#{google_maps_api_key.shellescape}",
+        xcargs: "MARKETING_VERSION=#{version_name.shellescape} CURRENT_PROJECT_VERSION=#{build_number} GOOGLE_MAPS_API_KEY=#{google_maps_api_key.shellescape}",
       )
 
       FileUtils.mkdir_p(artifacts_path)
@@ -203,6 +212,8 @@ platform :ios do
         skip_waiting_for_build_processing: true,
         distribute_external: false,
       )
+      # The bump PR job writes these numbers back into the Xcode project and package.json
+      github_output(build_number: build_number, version_name: version_name)
     ensure
       delete_keychain(name: keychain_name)
     end
