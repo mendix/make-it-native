@@ -12,3 +12,6 @@ gem 'xcodeproj', '>= 1.27.0'
 gem 'concurrent-ruby', '< 1.3.4'
 
 gem 'nkf'
+
+# Used by ios/fastlane and android/fastlane (local and CI): bundle exec fastlane <lane>
+gem "fastlane"

@@ -1,0 +1,43 @@
+name: 'Set up Android build'
+description: 'Node, Java, Ruby (bundler) and the Firebase config / Google Maps key for an Android fastlane build'
+
+inputs:
+  google-services-json-base64:
+    description: 'Base64-encoded android/app/google-services.json'
+    required: true
+  google-maps-api-key:
+    description: 'Android Google Maps API key'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 #v4
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+
+    - name: Set up Java
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 #v6.3.0
+      with:
+        distribution: temurin
+        java-version-file: .java-version
+        cache: gradle
+
+    - name: Set up Ruby
+      uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 #v1.349.0
+      with:
+        ruby-version: "3.3"
+        bundler-cache: true
+
+    - name: Write Firebase config and Google Maps API key
+      shell: bash
+      env:
+        GOOGLE_SERVICES_JSON_BASE64: ${{ inputs.google-services-json-base64 }}
+        ANDROID_GOOGLE_MAPS_API_KEY: ${{ inputs.google-maps-api-key }}
+      run: |
+        if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then echo "::error::Secret GOOGLE_SERVICES_JSON_BASE64 is not set"; exit 1; fi
+        if [ -z "$ANDROID_GOOGLE_MAPS_API_KEY" ]; then echo "::error::Secret ANDROID_GOOGLE_MAPS_API_KEY is not set"; exit 1; fi
+        echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+        sed -i "s|{{GEO_API_KEY}}|${ANDROID_GOOGLE_MAPS_API_KEY}|" android/app/src/main/AndroidManifest.xml

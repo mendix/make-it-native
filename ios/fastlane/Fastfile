@@ -5,6 +5,8 @@
 # Update this, if you use features of a newer version
 fastlane_version "2.213.0"
 
+require "securerandom"
+
 default_platform :ios
 
 # Constants
@@ -74,6 +76,134 @@ platform :ios do
     
     # Open simulator app if not already open
     sh("open -a Simulator")
+  end
+
+  desc "CI: unsigned Release build for the iOS Simulator (iPhone 17 Pro)"
+  desc "Output: artifacts/DeveloperApp-simulator.zip in the repository root"
+  lane :ci_build do
+    # Lane code runs in ios/fastlane, actions run in ios/, so use absolute paths
+    derived_data_path = File.expand_path("../build/ci")
+    artifacts_path = File.expand_path("../../artifacts")
+    google_maps_api_key = ENV["GOOGLE_MAPS_API_KEY"] || "GOOGLE_MAPS_API_KEY"
+
+    sh("npm", "ci", "--legacy-peer-deps")
+    cocoapods
+
+    gym(
+      scheme: "DeveloperApp",
+      configuration: "Release",
+      sdk: "iphonesimulator",
+      destination: "platform=iOS Simulator,name=iPhone 17 Pro",
+      skip_archive: true,
+      skip_package_ipa: true,
+      skip_package_pkg: true,
+      skip_codesigning: true,
+      # Command-line build settings override ApiKeys.xcconfig without editing tracked files
+      xcargs: "CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES GOOGLE_MAPS_API_KEY=#{google_maps_api_key.shellescape}",
+      derived_data_path: derived_data_path,
+    )
+
+    app_path = "#{derived_data_path}/Build/Products/Release-iphonesimulator/DeveloperApp.app"
+    UI.user_error!("Built app not found at #{app_path}") unless File.directory?(app_path)
+    FileUtils.mkdir_p(artifacts_path)
+    sh("ditto", "-c", "-k", "--keepParent", app_path, "#{artifacts_path}/DeveloperApp-simulator.zip")
+  end
+
+  desc "CI: signed App Store IPA uploaded to TestFlight (upload only, no tester groups)"
+  desc "Signing files from IOS_DISTRIBUTION_CERT_PATH / IOS_APPSTORE_PROFILE_PATH, API key from APP_STORE_CONNECT_API_KEY_* env vars"
+  desc "Build number = highest on TestFlight (any version) or in the project + 1. Pass dry_run:true to build without uploading"
+  desc "Output: artifacts/DeveloperApp.ipa and DeveloperApp.app.dSYM.zip in the repository root"
+  lane :upload_testflight do |options|
+    certificate_path = File.expand_path(ENV["IOS_DISTRIBUTION_CERT_PATH"].to_s)
+    profile_path = File.expand_path(ENV["IOS_APPSTORE_PROFILE_PATH"].to_s)
+    UI.user_error!("Certificate not found: set IOS_DISTRIBUTION_CERT_PATH") unless File.file?(certificate_path)
+    UI.user_error!("Provisioning profile not found: set IOS_APPSTORE_PROFILE_PATH") unless File.file?(profile_path)
+    UI.user_error!("IOS_DISTRIBUTION_CERT_PASSWORD is not set") if ENV["IOS_DISTRIBUTION_CERT_PASSWORD"].to_s.empty?
+
+    # Lane code runs in ios/fastlane, actions run in ios/, so use absolute paths
+    output_path = File.expand_path("../build/testflight")
+    artifacts_path = File.expand_path("../../artifacts")
+    google_maps_api_key = ENV["GOOGLE_MAPS_API_KEY"] || "GOOGLE_MAPS_API_KEY"
+    bundle_id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+    team_id = CredentialsManager::AppfileConfig.try_fetch_value(:team_id)
+    keychain_name = "min-ci-signing"
+    keychain_password = SecureRandom.hex(32)
+
+    sh("npm", "ci", "--legacy-peer-deps")
+    cocoapods
+
+    # A dry run can test signing without App Store Connect; then the build number comes from the project only
+    use_app_store_connect = !ENV["APP_STORE_CONNECT_API_KEY_KEY_ID"].to_s.empty?
+    UI.user_error!("App Store Connect API key is not set (APP_STORE_CONNECT_API_KEY_*)") unless use_app_store_connect || options[:dry_run]
+    app_store_connect_api_key(is_key_content_base64: true) if use_app_store_connect
+
+    # Temporary keychain holding only the distribution certificate; deleted in `ensure`
+    delete_keychain(name: keychain_name) if File.exist?(File.expand_path("~/Library/Keychains/#{keychain_name}-db"))
+    create_keychain(name: keychain_name, password: keychain_password, unlock: true, timeout: 0, default_keychain: false, add_to_search_list: true)
+    begin
+      import_certificate(
+        certificate_path: certificate_path,
+        certificate_password: ENV["IOS_DISTRIBUTION_CERT_PASSWORD"],
+        keychain_name: keychain_name,
+        keychain_password: keychain_password,
+      )
+      install_provisioning_profile(path: profile_path)
+      profile_name = FastlaneCore::ProvisioningProfile.name(profile_path)
+
+      update_code_signing_settings(
+        path: "developerapp.xcodeproj",
+        use_automatic_signing: false,
+        team_id: team_id,
+        targets: ["DeveloperApp"],
+        build_configurations: ["Release"],
+        code_sign_identity: "Apple Distribution",
+        profile_name: profile_name,
+      )
+
+      # Highest build number on TestFlight across all versions (not only APPLE_STORE_VERSION), so build numbers never repeat
+      testflight_build_number = if use_app_store_connect
+        [
+          latest_testflight_build_number(initial_build_number: 0),
+          latest_testflight_build_number(version: APPLE_STORE_VERSION, initial_build_number: 0),
+        ].max
+      else
+        0
+      end
+      project_build_number = get_build_number(xcodeproj: "developerapp.xcodeproj").to_i
+      build_number = [testflight_build_number, project_build_number].max + 1
+      UI.message("Building #{APPLE_STORE_VERSION} (#{build_number}) with profile '#{profile_name}'")
+
+      gym(
+        scheme: "DeveloperApp",
+        configuration: "Release",
+        export_method: "app-store",
+        export_options: { provisioningProfiles: { bundle_id => profile_name } },
+        output_directory: output_path,
+        output_name: "DeveloperApp",
+        # Command-line build settings: version and Maps key without editing tracked files
+        xcargs: "MARKETING_VERSION=#{APPLE_STORE_VERSION.shellescape} CURRENT_PROJECT_VERSION=#{build_number} GOOGLE_MAPS_API_KEY=#{google_maps_api_key.shellescape}",
+      )
+
+      FileUtils.mkdir_p(artifacts_path)
+      copy_artifacts(
+        target_path: artifacts_path,
+        artifacts: ["#{output_path}/DeveloperApp.ipa", "#{output_path}/DeveloperApp.app.dSYM.zip"],
+      )
+
+      if options[:dry_run]
+        UI.important("dry_run: skipping the upload to TestFlight")
+        next
+      end
+
+      pilot(
+        ipa: "#{output_path}/DeveloperApp.ipa",
+        skip_submission: true,
+        skip_waiting_for_build_processing: true,
+        distribute_external: false,
+      )
+    ensure
+      delete_keychain(name: keychain_name)
+    end
   end
 
   desc "Submit a new Beta Build to Apple TestFlight"

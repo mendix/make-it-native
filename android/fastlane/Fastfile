@@ -15,6 +15,21 @@ ORIGINAL_CHANGELOG_PATH = "../../CHANGELOG.android.txt"
 FASTLANE_CHANGELOG_PATH = "./metadata/android/en-US/changelogs/default.txt"
 versionCodeOffset = 304
 
+# Upload-key signing properties for Gradle, read from the ANDROID_KEYSTORE_* env vars
+def signing_properties
+  keystore_path = File.expand_path(ENV["ANDROID_KEYSTORE_PATH"].to_s)
+  UI.user_error!("Keystore not found: set ANDROID_KEYSTORE_PATH") unless File.file?(keystore_path)
+  %w[ANDROID_KEYSTORE_PASSWORD ANDROID_KEYSTORE_ALIAS ANDROID_KEYSTORE_KEY_PASSWORD].each do |name|
+    UI.user_error!("#{name} is not set") if ENV[name].to_s.empty?
+  end
+  {
+    "android.injected.signing.store.file" => keystore_path,
+    "android.injected.signing.store.password" => ENV["ANDROID_KEYSTORE_PASSWORD"],
+    "android.injected.signing.key.alias" => ENV["ANDROID_KEYSTORE_ALIAS"],
+    "android.injected.signing.key.password" => ENV["ANDROID_KEYSTORE_KEY_PASSWORD"],
+  }
+end
+
 platform :android do
   before_all do
     Dir.chdir("../..") do
@@ -32,6 +47,62 @@ platform :android do
     }
 
     gradle(task: "assemble", build_type: "Debug", flavor: "Production", flags: "--stacktrace", properties: gradleOptions)
+  end
+
+  desc "CI: unsigned Release APK (no signing properties are passed)"
+  desc "Output: artifacts/ in the repository root (copied by after_all)"
+  lane :ci_build do
+    gradle(
+      task: "assemble",
+      build_type: "Release",
+      flavor: "Production",
+      flags: "--stacktrace",
+    )
+  end
+
+  desc "CI: signed Release APK + AAB (upload key from ANDROID_KEYSTORE_* env vars)"
+  desc "Output: artifacts/ in the repository root (copied by after_all)"
+  lane :signed_build do
+    gradle(
+      tasks: ["assembleProductionRelease", "bundleProductionRelease"],
+      flags: "--stacktrace",
+      print_command: false, # keeps the passwords out of the log
+      properties: signing_properties,
+    )
+  end
+
+  desc "CI: signed Release AAB uploaded to the Google Play internal testing track"
+  desc "versionCode = highest on Google Play or in build.gradle + 1. Pass dry_run:true to build without uploading"
+  lane :upload_internal do |options|
+    play_version_codes = %w[production beta alpha internal].flat_map { |track| google_play_track_version_codes(track: track) }
+    gradle_version_code = File.read("../app/build.gradle")[/versionCode .*: (\d+)$/, 1].to_i
+    UI.user_error!("versionCode not found in app/build.gradle") if gradle_version_code.zero?
+    version_code = (play_version_codes + [gradle_version_code]).max + 1
+    version_name = GOOGLE_PLAY_VERSION
+    UI.message("Building #{version_name} (#{version_code}) for the internal testing track")
+
+    gradle(
+      tasks: ["bundleProductionRelease"],
+      flags: "--stacktrace",
+      print_command: false, # keeps the passwords out of the log
+      properties: signing_properties.merge("versionCode" => version_code, "versionName" => version_name),
+    )
+
+    if options[:dry_run]
+      UI.important("dry_run: skipping the upload to Google Play")
+      next
+    end
+
+    FileUtils.copy(ORIGINAL_CHANGELOG_PATH, FASTLANE_CHANGELOG_PATH)
+    supply(
+      aab: lane_context[SharedValues::GRADLE_AAB_OUTPUT_PATH],
+      track: "internal",
+      release_status: "completed",
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
   end
 
   desc "Build apk and install in the simulator"
