@@ -30,10 +30,14 @@ concurrency:
 env:
   FASTLANE_SKIP_UPDATE_CHECK: "1"
   FASTLANE_HIDE_CHANGELOG: "1"
-  # iOS toolchain: bump these when Apple raises the minimum Xcode for uploads or the macOS runner image changes.
-  # XCODE_VERSION must be installed on the macos-26 runner image; IOS_SIMULATOR must exist in that Xcode.
+  # iOS toolchain: bump these when Apple raises the minimum Xcode for uploads or the runner image changes.
+  # XCODE_VERSION must be installed on IOS_RUNNER, and IOS_SIMULATOR must exist for that Xcode.
+  # See the runner image readmes: https://github.com/actions/runner-images/tree/main/images/macos
+  # Example for Xcode 27: XCODE_VERSION "27.2", IOS_SIMULATOR "iPhone 18 Pro", IOS_RUNNER xcode-27
   XCODE_VERSION: "26.4"
   IOS_SIMULATOR: "iPhone 17 Pro"
+  # runs-on can't read env, so the iOS jobs reuse this value through the YAML anchor
+  IOS_RUNNER: &ios-runner macos-26
 
 jobs:
   android:
@@ -132,7 +136,7 @@ jobs:
     name: iOS (unsigned Release Simulator build)
     # Fork PRs have no access to secrets, so skip them
     if: (github.event_name == 'workflow_dispatch' && !inputs.upload_to_testflight) || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26
+    runs-on: *ios-runner
     timeout-minutes: 90
     env:
       # gym runs `xcodebuild -showBuildSettings` first; the default 3s base timeout is too short on hosted runners
@@ -163,7 +167,7 @@ jobs:
   ios-testflight:
     name: iOS (upload IPA to TestFlight)
     if: github.event_name == 'workflow_dispatch' && inputs.upload_to_testflight
-    runs-on: macos-26
+    runs-on: *ios-runner
     timeout-minutes: 90
     # Required reviewers on this environment approve the upload; the signing files and the API key are environment secrets
     environment: production
