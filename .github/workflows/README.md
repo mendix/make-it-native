@@ -106,3 +106,35 @@ These aren't secrets, but they come back every year and can block uploads:
 - **Apple's minimum Xcode for uploads.** Each spring, App Store Connect starts requiring a newer Xcode and SDK. The workflow pins Xcode 26.4 in [`setup-ios`](../actions/setup-ios/action.yml). When Apple raises the minimum, or the GitHub macOS runner image drops that Xcode, update the pin there. Also update the simulator name in the iOS `ci_build` lane (`ios/fastlane/Fastfile`).
 - **Google Play's target API level.** Each year, usually by 31 August, app updates must target a recent Android API level. Raise `targetSdkVersion` in [`android/build.gradle`](../../android/build.gradle) in time.
 - **Google Maps keys.** `ANDROID_GOOGLE_MAPS_API_KEY` and `IOS_GOOGLE_MAPS_API_KEY` don't expire, but they currently hold placeholder values. Set the real keys with `gh secret set <NAME>`.
+
+## FAQ
+
+### Which build number does an upload get?
+
+Each upload asks the store which numbers are already in use and takes the next one. The value in the project files only counts when it's higher than everything in the store.
+
+- **Android:** version code = the highest of `versionCode` in `android/app/build.gradle` and the version codes on the production, beta, alpha and internal tracks, plus 1. For example, if `build.gradle` says 639 and Play already has 640 on internal, the upload gets **641**.
+- **iOS:** build number = the highest of `CURRENT_PROJECT_VERSION` in the Xcode project, the latest TestFlight build of any version, and the latest build of the current version, plus 1. For example, if TestFlight already has 641, the upload gets **642**.
+
+The file value only matters in two cases:
+- **Builds without an upload** (PR builds and manual runs without `upload_to_play` / `upload_to_testflight`) use the file value as it is. Those artifacts are only for testing and never go to a store, so it doesn't matter that the number is already taken.
+- **The file is higher than the store:** then the file value + 1 is used. Raise the value in the file to jump ahead on purpose.
+
+Google Play also refuses any version code that was ever uploaded, including drafts that were discarded and releases that a newer one replaced. The lane only sees the releases currently on the four tracks. If an upload fails with "version code … has already been used", raise `versionCode` in `android/app/build.gradle` above the highest code ever uploaded and run it again.
+
+### Which files does a run produce, and where are they?
+
+Each job uploads its output as a workflow artifact. Open the run on the **Actions** tab and scroll to **Artifacts** at the bottom of the summary page, or run `gh run download <run-id> -n <artifact-name>`.
+
+| Job | Runs on | Artifact | Contents |
+|---|---|---|---|
+| Android (signed Release APK + AAB) | PRs, and manual runs without `upload_to_play` | `android-release-signed` | Signed AAB and signed APK |
+| Android (upload AAB to Google Play internal testing) | Manual runs with `upload_to_play` | `android-play-internal` | The signed AAB that was uploaded |
+| iOS (unsigned Release Simulator build) | PRs, and manual runs without `upload_to_testflight` | `ios-simulator-release` | Unsigned `.app` for the iOS Simulator, zipped |
+| iOS (upload IPA to TestFlight) | Manual runs with `upload_to_testflight` | `ios-testflight` | The signed IPA that was uploaded, and its dSYM |
+
+The Android files are signed with the upload key. The signed-build job checks both signatures (`apksigner` and `keytool`) before it uploads them. iOS outside TestFlight is an unsigned Simulator build. An App Store-signed IPA only installs through TestFlight.
+
+The artifacts are kept for **14 days**, which is set in `build.yml` and capped by the repository's retention setting (**Settings → Actions → General → Artifact and log retention**, now 14 days). Since October 2026, that setting also removes the workflow runs and PR checks themselves after the same period. A workflow that isn't on `main` and has no runs left disappears from the workflow list and can't be dispatched until it runs again.
+
+This repository is public, so any logged-in GitHub user can download the artifacts while they exist, including the signed APK and AAB. They're signed with the upload key, not the Play app-signing key.
