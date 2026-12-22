@@ -18,8 +18,14 @@
         },
         {
             "program": "fastlane",
+            "args": ["upload_internal", "upload_testflight", "signed_build"],
+            "decision": "deny",
+            "reason": "signs with the repository keys or uploads to a store; CI and maintainers run it"
+        },
+        {
+            "program": "fastlane",
             "decision": "ask",
-            "reason": "runs a lane that builds with the repository signing setup"
+            "reason": "runs a fastlane lane; ci_build is the unsigned build, confirm the lane before it runs"
         },
         {
             "script": "ios:dev",

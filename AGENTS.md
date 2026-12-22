@@ -8,20 +8,29 @@ Make It Native is the Mendix developer app for iOS and Android. It runs Mendix n
 
 -   Keep iOS and Android in step. A change on one platform needs a matching change or a stated reason on the other.
 -   Never commit secrets: `google-services.json`, `GoogleService-Info.plist`, Google Maps keys, signing certificates, keystores or provisioning profiles. `ios/DeveloperApp/Config/ApiKeys.xcconfig` is a tracked placeholder; keep it a placeholder.
--   Do not run fastlane, `npm run snyk*`, `npm run ios:dev`, `npm run ios:debug` or `npm run android:debug`. They sign, upload or install certificates.
+-   Build with fastlane's `ci_build` lane (see "Build with fastlane"). Do not run the lanes that sign, upload or install certificates: `signed_build`, `upload_internal`, `upload_testflight`, `internal`, `beta`, `beta_manually`, `promote_*` and `install_dev_certificate`. CI and maintainers run them.
+-   Do not run `npm run snyk*`, `npm run ios:dev`, `npm run ios:debug` or `npm run android:debug`. They upload dependency data, install certificates or run the old debug lanes.
 -   Never push to `main`, `mx/*`, `beta` or `production`, and never push tags. Use a feature branch and open a pull request.
 -   Never skip hooks (`--no-verify`). Do not run `scripts/release-make-it-native.mjs`; releases are for maintainers.
 
-<!-- Sources: package.json scripts, ios/fastlane/Fastfile and android/fastlane/Fastfile lanes, .gitignore, README.md. Verified 2026-12-14 on main and both mx lines. -->
+<!-- Sources: package.json scripts, Gemfile, ios/fastlane/Fastfile and android/fastlane/Fastfile lanes, .github/workflows/build.yml and README.md, .gitignore, README.md. Verified 2026-12-22 on main and mx/11.18. -->
 
 ## Setup
 
 -   Node from `.nvmrc`, Java from `.java-version`, then `npm install` (`postinstall` runs jetify and patch-package).
--   iOS: a Mac with Xcode, Ruby and Bundler. From the root run `bundle install`, then `cd ios && bundle exec pod install` (the `pod-install` script does both). Open `ios/DeveloperApp.xcworkspace`, not the project file.
--   Android: Android Studio, the SDK and NDK versions named in `android/build.gradle`. Open the `android` folder. Use the `productionDebug` variant on `main`; check the variants on other lines.
+-   iOS: a Mac with Xcode, Ruby and Bundler. From the root run `bundle install` (it installs CocoaPods and fastlane), then `cd ios && bundle exec pod install` (the `pod-install` script does both). Open `ios/DeveloperApp.xcworkspace`, not the project file.
+-   Android: Android Studio, the SDK and NDK versions named in `android/build.gradle`. Open the `android` folder. Use the `productionDebug` variant on `main`; check the variants on other lines. To build with fastlane you also need Ruby and Bundler (`bundle install` at the root).
 -   Firebase and Maps keys are your own, kept out of git. README sections 1.3 and 4 explain where each file goes.
 -   On Windows, the NDK build can create paths that are too long. See the "Windows Long Path Limitation" section of the README.
--   There is no lint and there are no unit tests. Verify a change by building and running on both platforms.
+-   There is no lint and there are no unit tests. Verify a change by building and running on both platforms; use the `ci_build` lane described below.
+
+## Build with fastlane
+
+-   fastlane is in the `Gemfile`. Run lanes from `ios` or `android` with `bundle exec fastlane <lane>`.
+-   `ci_build` is the build to use. It is an unsigned Release build and needs no signing keys. iOS writes a Simulator app to `artifacts/DeveloperApp-simulator.zip`, for the simulator named in `ios/fastlane/Fastfile` (where the lane reads `IOS_SIMULATOR`, set it to pick another). Android writes an unsigned `productionRelease` APK to `artifacts/`.
+-   `ci_build` runs `npm ci` first (every Android lane does), and on iOS it runs `pod install`. Revert unrelated changes to `ios/Podfile.lock` and `ios/developerapp.xcodeproj` before you commit.
+-   CI: the Build Make It Native workflow (`.github/workflows/build.yml`) builds both platforms on pull requests to `main`: iOS with `ci_build`, Android with `signed_build` and the repository upload key. Pull requests from forks are skipped. Store uploads are manual runs that a reviewer approves. `.github/workflows/README.md` explains the secrets, signing assets, build numbers and artifacts.
+-   `ios/fastlane/README.md` and `android/fastlane/README.md` list the lanes. fastlane regenerates them, so do not edit them by hand.
 
 ## Branches and versions
 
