@@ -2,7 +2,7 @@
 
 This is the contributor guide for AI coding assistants and people. It describes how to work in this repository.
 
-Make It Native is the Mendix developer app for iOS and Android. It runs Mendix native apps without a build. It is a React Native app with native iOS and Android projects. You are on the `main` line.
+Make It Native is the Mendix developer app for iOS and Android. It runs Mendix native apps without a build. It is a React Native app with native iOS and Android projects. You are on the `mx/11.18` line.
 
 ## Ground rules
 
@@ -18,7 +18,7 @@ Make It Native is the Mendix developer app for iOS and Android. It runs Mendix n
 
 -   Node from `.nvmrc`, Java from `.java-version`, then `npm install` (`postinstall` runs jetify and patch-package).
 -   iOS: a Mac with Xcode, Ruby and Bundler. From the root run `bundle install`, then `cd ios && bundle exec pod install` (the `pod-install` script does both). Open `ios/DeveloperApp.xcworkspace`, not the project file.
--   Android: Android Studio, the SDK and NDK versions named in `android/build.gradle`. Open the `android` folder. Use the `productionDebug` variant on `main`; check the variants on other lines.
+-   Android: Android Studio, the SDK and NDK versions named in `android/build.gradle`. Open the `android` folder. Use the `productionDebug` variant on `mx/11.18`; check the variants on other lines.
 -   Firebase and Maps keys are your own, kept out of git. README sections 1.3 and 4 explain where each file goes.
 -   On Windows, the NDK build can create paths that are too long. See the "Windows Long Path Limitation" section of the README.
 -   There is no lint and there are no unit tests. Verify a change by building and running on both platforms.
