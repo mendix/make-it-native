@@ -41,7 +41,7 @@ env:
 
 jobs:
   android:
-    name: Android (signed Release APK + AAB)
+    name: Android (signed Release APK + AAB${{ github.event_name == 'pull_request' && ', arm64-v8a only' || '' }})
     # Fork PRs have no access to secrets, so skip them
     if: (github.event_name == 'workflow_dispatch' && !inputs.upload_to_play) || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -69,6 +69,9 @@ jobs:
           ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}
+          # PR builds compile the C++ code only for arm64-v8a (real phones, ARM emulators), which roughly halves the build.
+          # Manual runs and the store uploads build every ABI in gradle.properties.
+          ANDROID_ABIS: ${{ github.event_name == 'pull_request' && 'arm64-v8a' || '' }}
         run: bundle exec fastlane signed_build
 
       - name: Verify signatures
