@@ -111,6 +111,8 @@ These aren't secrets, but they come back every year and can block uploads:
 
 Start a manual run on the branch you release from, for example `mx/11.18`: **Actions → Build Make It Native → Run workflow**, or `gh workflow run build.yml --ref mx/11.18 -f create_github_release=true -f version_bump=patch`. A reviewer of the `production` environment approves the run before anything is signed or uploaded.
 
+The run uses the workflow and lanes of the branch you select, so that branch needs them. After a change to the pipeline on `main`, merge `main` into the `mx/x.y` branches you still release from, as in [#308](https://github.com/mendix/make-it-native/pull/308) for `mx/11.18`. The **Run workflow** form shows the inputs of the selected branch: if `create_github_release` or `version_bump` is missing, that branch doesn't have this version yet.
+
 | Input | What it does |
 |---|---|
 | `upload_to_play` | Uploads the signed AAB to the Google Play internal testing track |
