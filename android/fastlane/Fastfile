@@ -30,6 +30,12 @@ def signing_properties
   }
 end
 
+# Writes key=value lines for later jobs when running on GitHub Actions
+def github_output(values)
+  return if ENV["GITHUB_OUTPUT"].to_s.empty?
+  File.open(ENV["GITHUB_OUTPUT"], "a") { |file| values.each { |key, value| file.puts("#{key}=#{value}") } }
+end
+
 platform :android do
   before_all do
     Dir.chdir("../..") do
@@ -71,25 +77,31 @@ platform :android do
     )
   end
 
-  desc "CI: signed Release AAB uploaded to the Google Play internal testing track"
-  desc "versionCode = highest on Google Play or in build.gradle + 1. Pass dry_run:true to build without uploading"
-  lane :upload_internal do |options|
+  desc "CI: signed Release APK + AAB for a GitHub Release and/or the Google Play internal testing track"
+  desc "versionCode = highest on Google Play or in build.gradle + 1; versionName = version_name: or package.json store-versions"
+  desc "Options: version_name:<x.y.z> upload_to_play:true dry_run:true. Output: artifacts/ in the repository root (copied by after_all)"
+  lane :signed_release do |options|
+    version_name = (options[:version_name] || GOOGLE_PLAY_VERSION).to_s
+    UI.user_error!("version_name '#{version_name}' is not x.y.z") unless version_name.match?(/\A\d+\.\d+\.\d+\z/)
+    upload_to_play = options[:upload_to_play].to_s == "true"
+
     play_version_codes = %w[production beta alpha internal].flat_map { |track| google_play_track_version_codes(track: track) }
     gradle_version_code = File.read("../app/build.gradle")[/versionCode .*: (\d+)$/, 1].to_i
     UI.user_error!("versionCode not found in app/build.gradle") if gradle_version_code.zero?
     version_code = (play_version_codes + [gradle_version_code]).max + 1
-    version_name = GOOGLE_PLAY_VERSION
-    UI.message("Building #{version_name} (#{version_code}) for the internal testing track")
+    UI.message("Building #{version_name} (#{version_code})#{upload_to_play ? " for the internal testing track" : ""}")
 
     gradle(
-      tasks: ["bundleProductionRelease"],
+      tasks: ["bundleProductionRelease", "assembleProductionRelease"],
       flags: "--stacktrace",
       print_command: false, # keeps the passwords out of the log
       properties: signing_properties.merge("versionCode" => version_code, "versionName" => version_name),
     )
+    # The bump PR job writes these numbers back into build.gradle and package.json
+    github_output(version_code: version_code, version_name: version_name)
 
-    if options[:dry_run]
-      UI.important("dry_run: skipping the upload to Google Play")
+    if !upload_to_play || options[:dry_run]
+      UI.important("Skipping the upload to Google Play (#{options[:dry_run] ? "dry_run" : "upload_to_play is not set"})")
       next
     end
 

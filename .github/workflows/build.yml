@@ -2,8 +2,10 @@ name: Build Make It Native
 
 # Android: signed Release APK + AAB (upload key) via the fastlane `signed_build` lane.
 # iOS: unsigned Release Simulator build via the fastlane `ci_build` lane.
-# Manual runs with upload_to_play: signed AAB to the Google Play internal testing track via `upload_internal`.
+# Manual runs with upload_to_play: signed AAB to the Google Play internal testing track via `signed_release`.
+# Manual runs with create_github_release: the same signed APK + AAB attached to a draft GitHub Release.
 # Manual runs with upload_to_testflight: signed App Store IPA uploaded to TestFlight via `upload_testflight`.
+# version_bump raises the version first. After any upload or release, a PR writes the versions and build numbers back.
 
 on:
   pull_request:
@@ -18,14 +20,23 @@ on:
         description: "Upload a signed IPA to TestFlight (needs approval)"
         type: boolean
         default: false
+      create_github_release:
+        description: "Create a draft GitHub Release with the signed APK and AAB (needs approval)"
+        type: boolean
+        default: false
+      version_bump:
+        description: "Raise the version in package.json before building (for the uploads and the release)"
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Never cancel a run that is uploading to Google Play or TestFlight
-  cancel-in-progress: ${{ !inputs.upload_to_play && !inputs.upload_to_testflight }}
+  # Never cancel a run that is uploading to Google Play or TestFlight or creating a release
+  cancel-in-progress: ${{ !inputs.upload_to_play && !inputs.upload_to_testflight && !inputs.create_github_release }}
 
 env:
   FASTLANE_SKIP_UPDATE_CHECK: "1"
@@ -40,10 +51,51 @@ env:
   IOS_RUNNER: &ios-runner macos-26
 
 jobs:
+  prepare:
+    name: Versions and release checks
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # draft releases are only visible with write access
+    outputs:
+      android_version: ${{ steps.versions.outputs.android_version }}
+      ios_version: ${{ steps.versions.outputs.ios_version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
+
+      - name: Compute versions and check the release
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_BUMP: ${{ inputs.version_bump }}
+          PUBLISHES: ${{ inputs.upload_to_play || inputs.upload_to_testflight || inputs.create_github_release }}
+          CREATE_RELEASE: ${{ inputs.create_github_release }}
+        run: |
+          set -euo pipefail
+          if [ "$VERSION_BUMP" != none ] && [ "$PUBLISHES" != true ]; then
+            echo "::error::version_bump needs upload_to_play, upload_to_testflight or create_github_release"; exit 1
+          fi
+          if [ "$PUBLISHES" = true ] && [ "$GITHUB_REF_TYPE" != branch ]; then
+            echo "::error::Start uploads and releases from a branch, not a tag: the version bump PR needs a base branch"; exit 1
+          fi
+          current=$(node scripts/bump-versions.mjs read)
+          android_version=$(node scripts/bump-versions.mjs next "$(jq -r .androidVersion <<<"$current")" "$VERSION_BUMP")
+          ios_version=$(node scripts/bump-versions.mjs next "$(jq -r .iosVersion <<<"$current")" "$VERSION_BUMP")
+          if [ "$CREATE_RELEASE" = true ]; then
+            tag="v$android_version"
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || gh release list --limit 1000 --json tagName --jq '.[].tagName' | grep -qxF "$tag"; then
+              echo "::error::A release or tag $tag already exists (drafts included). Pick a version_bump, or delete the old draft release first."; exit 1
+            fi
+          fi
+          echo "android_version=$android_version" >> "$GITHUB_OUTPUT"
+          echo "ios_version=$ios_version" >> "$GITHUB_OUTPUT"
+          echo "Android $android_version, iOS $ios_version (version_bump: $VERSION_BUMP)" | tee -a "$GITHUB_STEP_SUMMARY"
+
   android:
     name: Android (signed Release APK + AAB)
     # Fork PRs have no access to secrets, so skip them
-    if: (github.event_name == 'workflow_dispatch' && !inputs.upload_to_play) || github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name == 'workflow_dispatch' && !inputs.upload_to_play && !inputs.create_github_release) || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -89,13 +141,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  android-upload:
-    name: Android (upload AAB to Google Play internal testing)
-    if: github.event_name == 'workflow_dispatch' && inputs.upload_to_play
+  android-release:
+    name: Android (signed release for Google Play / GitHub Release)
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && (inputs.upload_to_play || inputs.create_github_release)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # Required reviewers on this environment approve the upload; GOOGLE_PLAY_JSON_KEY is an environment secret
+    # (also needed without upload_to_play: the versionCode is the highest on Google Play + 1)
     environment: production
+    outputs:
+      version_code: ${{ steps.build.outputs.version_code }}
+      version_name: ${{ steps.build.outputs.version_name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
 
@@ -112,7 +169,8 @@ jobs:
           if [ -z "$ANDROID_UPLOAD_KEYSTORE_BASE64" ]; then echo "::error::Secret ANDROID_UPLOAD_KEYSTORE_BASE64 is not set"; exit 1; fi
           echo "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
 
-      - name: Build and upload to Google Play
+      - name: Build${{ inputs.upload_to_play && ' and upload to Google Play' || '' }}
+        id: build
         working-directory: android
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.keystore
@@ -120,17 +178,63 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}
           SUPPLY_JSON_KEY_DATA: ${{ secrets.GOOGLE_PLAY_JSON_KEY }}
+          VERSION_NAME: ${{ needs.prepare.outputs.android_version }}
+          UPLOAD_TO_PLAY: ${{ inputs.upload_to_play }}
         run: |
           if [ -z "$SUPPLY_JSON_KEY_DATA" ]; then echo "::error::Secret GOOGLE_PLAY_JSON_KEY is not set in the production environment"; exit 1; fi
-          bundle exec fastlane upload_internal
+          bundle exec fastlane signed_release version_name:"$VERSION_NAME" upload_to_play:"$UPLOAD_TO_PLAY"
 
-      - name: Upload AAB
+      - name: Verify signatures
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in artifacts/*-release.apk; do "$APKSIGNER" verify --print-certs "$apk" | grep -v "^WARNING"; done
+          for aab in artifacts/*-release.aab; do
+            keytool -printcert -jarfile "$aab" | grep -E "Owner|SHA256:" || { echo "::error::$aab is not signed"; exit 1; }
+          done
+
+      - name: Upload APK and AAB
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: android-play-internal
-          path: artifacts/*-release.aab
+          name: android-release
+          path: |
+            artifacts/*-release.apk
+            artifacts/*-release.aab
           if-no-files-found: error
           retention-days: 14
+
+  github-release:
+    name: GitHub Release (draft with the signed APK + AAB)
+    needs: android-release
+    if: github.event_name == 'workflow_dispatch' && inputs.create_github_release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK and AAB
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 #v8.0.2
+        with:
+          name: android-release
+          path: release
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.android-release.outputs.version_name }}
+          VERSION_CODE: ${{ needs.android-release.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(release/*-release.apk); aabs=(release/*-release.aab)
+          if [ ${#apks[@]} -ne 1 ] || [ ${#aabs[@]} -ne 1 ]; then echo "::error::Expected one APK and one AAB, found: $(ls release)"; exit 1; fi
+          mv "${apks[0]}" "release/Make-it-native-v$VERSION.apk"
+          mv "${aabs[0]}" "release/Make-it-native-v$VERSION.aab"
+          # Publishing the draft creates the tag on the commit that was built
+          url=$(gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Make it Native v$VERSION" \
+            --notes "This version is compatible with Mendix ${VERSION%.*}." \
+            "release/Make-it-native-v$VERSION.apk" "release/Make-it-native-v$VERSION.aab")
+          echo "Draft release v$VERSION (versionCode $VERSION_CODE): $url" | tee -a "$GITHUB_STEP_SUMMARY"
 
   ios:
     name: iOS (unsigned Release Simulator build)
@@ -166,11 +270,15 @@ jobs:
 
   ios-testflight:
     name: iOS (upload IPA to TestFlight)
+    needs: prepare
     if: github.event_name == 'workflow_dispatch' && inputs.upload_to_testflight
     runs-on: *ios-runner
     timeout-minutes: 90
     # Required reviewers on this environment approve the upload; the signing files and the API key are environment secrets
     environment: production
+    outputs:
+      build_number: ${{ steps.build.outputs.build_number }}
+      version_name: ${{ steps.build.outputs.version_name }}
     env:
       # gym runs `xcodebuild -showBuildSettings` first; the default 3s base timeout is too short on hosted runners
       FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
@@ -195,8 +303,10 @@ jobs:
           echo "$IOS_APPSTORE_PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/appstore.mobileprovision"
 
       - name: Build and upload to TestFlight
+        id: build
         working-directory: ios
         env:
+          VERSION_NAME: ${{ needs.prepare.outputs.ios_version }}
           IOS_DISTRIBUTION_CERT_PATH: ${{ runner.temp }}/distribution.p12
           IOS_APPSTORE_PROFILE_PATH: ${{ runner.temp }}/appstore.mobileprovision
           IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
@@ -208,7 +318,7 @@ jobs:
           for name in IOS_DISTRIBUTION_CERT_PASSWORD APP_STORE_CONNECT_API_KEY_KEY_ID APP_STORE_CONNECT_API_KEY_ISSUER_ID APP_STORE_CONNECT_API_KEY_KEY; do
             if [ -z "${!name}" ]; then echo "::error::$name is empty: check the production environment secrets"; exit 1; fi
           done
-          bundle exec fastlane upload_testflight
+          bundle exec fastlane upload_testflight version_name:"$VERSION_NAME"
 
       - name: Upload IPA and dSYM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
@@ -219,3 +329,94 @@ jobs:
             artifacts/DeveloperApp.app.dSYM.zip
           if-no-files-found: error
           retention-days: 14
+
+  bump-pr:
+    name: PR with the new versions and build numbers
+    needs: [prepare, android-release, github-release, ios-testflight]
+    # Runs when at least one platform was published; a failed platform is left out. Android counts as published
+    # when the Play upload succeeded (android-release) or the draft release was created (github-release).
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && (
+        (needs.android-release.result == 'success' && (inputs.upload_to_play || needs.github-release.result == 'success')) ||
+        needs.ios-testflight.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4
+        with:
+          # The branch tip, which may be newer than the commit that was built
+          ref: ${{ github.ref_name }}
+
+      - name: Update the files and open or update the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+          ANDROID_ON_PLAY: ${{ needs.android-release.result == 'success' && inputs.upload_to_play }}
+          ANDROID_RELEASED: ${{ needs.github-release.result == 'success' }}
+          ANDROID_RELEASE_FAILED: ${{ inputs.create_github_release && needs.github-release.result != 'success' }}
+          ANDROID_VERSION: ${{ needs.android-release.outputs.version_name }}
+          ANDROID_CODE: ${{ needs.android-release.outputs.version_code }}
+          IOS_DONE: ${{ needs.ios-testflight.result == 'success' }}
+          IOS_VERSION: ${{ needs.ios-testflight.outputs.version_name }}
+          IOS_BUILD: ${{ needs.ios-testflight.outputs.build_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          branch="ci/bump-versions/$BASE"
+          args=()
+          published=()
+          # Only what actually succeeded: a failed draft release doesn't count, but a Play upload in the same run does
+          android_where=()
+          [ "$ANDROID_ON_PLAY" = true ] && android_where+=("Google Play internal testing")
+          [ "$ANDROID_RELEASED" = true ] && android_where+=("draft GitHub Release")
+          if [ ${#android_where[@]} -gt 0 ]; then
+            args+=(--android-version "$ANDROID_VERSION" --android-code "$ANDROID_CODE")
+            published+=("- Android $ANDROID_VERSION ($ANDROID_CODE): $(printf '%s, ' "${android_where[@]}" | sed 's/, $//')")
+            if [ "$ANDROID_RELEASE_FAILED" = true ]; then
+              published+=("- Android: the draft GitHub Release was **not** created (the job failed or was cancelled); see the run")
+            fi
+          fi
+          if [ "$IOS_DONE" = true ]; then
+            args+=(--ios-version "$IOS_VERSION" --ios-build "$IOS_BUILD")
+            published+=("- iOS $IOS_VERSION ($IOS_BUILD): TestFlight")
+          fi
+
+          # Keep the values of an open bump PR that isn't merged yet, e.g. Android from an earlier run
+          pr=$(gh pr list --head "$branch" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ] && git fetch --quiet --depth 1 origin "$branch"; then
+            git worktree add --quiet --detach "$RUNNER_TEMP/open-pr" FETCH_HEAD
+            args+=(--also-from "$RUNNER_TEMP/open-pr")
+          fi
+
+          result=$(node scripts/bump-versions.mjs write "${args[@]}" --summary "$RUNNER_TEMP/changes.md")
+          if [ "$result" = "changed=false" ]; then
+            echo "The files already have these versions and build numbers; no PR needed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add package.json android/app/build.gradle ios/developerapp.xcodeproj/project.pbxproj
+          git commit --quiet -m "chore: bump versions and build numbers after CI upload" -m "$(printf '%s\n' "${published[@]}")" -m "Run: $RUN_URL"
+          git push --quiet --force origin "$branch"
+
+          {
+            echo "Writes the versions and build numbers that CI used back into the files, so the next build starts from them."
+            echo
+            echo "The latest run ([run $GITHUB_RUN_NUMBER]($RUN_URL)) uploaded:"
+            printf '%s\n' "${published[@]}"
+            echo
+            cat "$RUNNER_TEMP/changes.md"
+            echo
+            echo "This PR is opened by GitHub Actions, so the PR build doesn't run on it. Review and merge it."
+          } > "$RUNNER_TEMP/body.md"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file "$RUNNER_TEMP/body.md"
+          else
+            pr=$(gh pr create --base "$BASE" --head "$branch" --title "Bump versions and build numbers on $BASE" --body-file "$RUNNER_TEMP/body.md")
+          fi
+          echo "Version bump PR: $pr" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/changes.md" >> "$GITHUB_STEP_SUMMARY"
