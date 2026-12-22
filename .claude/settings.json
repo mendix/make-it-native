@@ -157,7 +157,19 @@
         ],
         "allow": [
             "Bash(node --test .claude/hooks/test/guard.test.mjs)",
-            "PowerShell(node --test .claude/hooks/test/guard.test.mjs)"
+            "PowerShell(node --test .claude/hooks/test/guard.test.mjs)",
+            "Bash(bundle exec fastlane ci_build)",
+            "Bash(bundle exec fastlane ci_build *)",
+            "Bash(bundle exec fastlane ios ci_build)",
+            "Bash(bundle exec fastlane ios ci_build *)",
+            "Bash(bundle exec fastlane android ci_build)",
+            "Bash(bundle exec fastlane android ci_build *)",
+            "PowerShell(bundle exec fastlane ci_build)",
+            "PowerShell(bundle exec fastlane ci_build *)",
+            "PowerShell(bundle exec fastlane ios ci_build)",
+            "PowerShell(bundle exec fastlane ios ci_build *)",
+            "PowerShell(bundle exec fastlane android ci_build)",
+            "PowerShell(bundle exec fastlane android ci_build *)"
         ]
     },
     "hooks": {
