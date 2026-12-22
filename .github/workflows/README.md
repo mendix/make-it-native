@@ -134,6 +134,7 @@ The run uses the workflow and lanes of the branch you select, so that branch nee
   - `package.json` (`store-versions`)
   - `android/app/build.gradle` (`versionCode` / `versionName`)
   - `ios/developerapp.xcodeproj/project.pbxproj` (`CURRENT_PROJECT_VERSION` / `MARKETING_VERSION`)
+- **If the draft release fails:** Android is only bumped when the same run also uploaded to Google Play, and then the PR says that the release wasn't created. A release-only run whose draft fails opens no PR.
 - **Several runs before a merge:** values are never lowered, and a platform that wasn't uploaded is left as it is. So an iOS-only run keeps the Android bump of an earlier run that isn't merged yet.
 - **No PR build:** GitHub Actions opens the PR, so the PR build doesn't run on it. It still needs one approval.
 - **Merge it before the next release**, so the next build starts from these numbers.

@@ -332,9 +332,13 @@ jobs:
 
   bump-pr:
     name: PR with the new versions and build numbers
-    needs: [prepare, android-release, ios-testflight]
-    # Runs when at least one platform was uploaded or released; a failed platform is left out
-    if: always() && github.event_name == 'workflow_dispatch' && (needs.android-release.result == 'success' || needs.ios-testflight.result == 'success')
+    needs: [prepare, android-release, github-release, ios-testflight]
+    # Runs when at least one platform was published; a failed platform is left out. Android counts as published
+    # when the Play upload succeeded (android-release) or the draft release was created (github-release).
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && (
+        (needs.android-release.result == 'success' && (inputs.upload_to_play || needs.github-release.result == 'success')) ||
+        needs.ios-testflight.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -350,10 +354,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.ref_name }}
-          ANDROID_DONE: ${{ needs.android-release.result == 'success' }}
+          ANDROID_ON_PLAY: ${{ needs.android-release.result == 'success' && inputs.upload_to_play }}
+          ANDROID_RELEASED: ${{ needs.github-release.result == 'success' }}
+          ANDROID_RELEASE_FAILED: ${{ inputs.create_github_release && needs.github-release.result != 'success' }}
           ANDROID_VERSION: ${{ needs.android-release.outputs.version_name }}
           ANDROID_CODE: ${{ needs.android-release.outputs.version_code }}
-          ANDROID_WHERE: ${{ inputs.upload_to_play && 'Google Play internal testing' || '' }}${{ inputs.upload_to_play && inputs.create_github_release && ', ' || '' }}${{ inputs.create_github_release && 'draft GitHub Release' || '' }}
           IOS_DONE: ${{ needs.ios-testflight.result == 'success' }}
           IOS_VERSION: ${{ needs.ios-testflight.outputs.version_name }}
           IOS_BUILD: ${{ needs.ios-testflight.outputs.build_number }}
@@ -363,9 +368,16 @@ jobs:
           branch="ci/bump-versions/$BASE"
           args=()
           published=()
-          if [ "$ANDROID_DONE" = true ]; then
+          # Only what actually succeeded: a failed draft release doesn't count, but a Play upload in the same run does
+          android_where=()
+          [ "$ANDROID_ON_PLAY" = true ] && android_where+=("Google Play internal testing")
+          [ "$ANDROID_RELEASED" = true ] && android_where+=("draft GitHub Release")
+          if [ ${#android_where[@]} -gt 0 ]; then
             args+=(--android-version "$ANDROID_VERSION" --android-code "$ANDROID_CODE")
-            published+=("- Android $ANDROID_VERSION ($ANDROID_CODE): $ANDROID_WHERE")
+            published+=("- Android $ANDROID_VERSION ($ANDROID_CODE): $(printf '%s, ' "${android_where[@]}" | sed 's/, $//')")
+            if [ "$ANDROID_RELEASE_FAILED" = true ]; then
+              published+=("- Android: the draft GitHub Release was **not** created (the job failed or was cancelled); see the run")
+            fi
           fi
           if [ "$IOS_DONE" = true ]; then
             args+=(--ios-version "$IOS_VERSION" --ios-build "$IOS_BUILD")
