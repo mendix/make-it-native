@@ -5,6 +5,7 @@
     "commands": [
         {
             "program": "fastlane",
+            "skipArgs": ["ios", "android"],
             "args": [
                 "install_dev_certificate",
                 "internal",
