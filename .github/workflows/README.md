@@ -107,6 +107,39 @@ These aren't secrets, but they come back every year and can block uploads:
 - **Google Play's target API level.** Each year, usually by 31 August, app updates must target a recent Android API level. Raise `targetSdkVersion` in [`android/build.gradle`](../../android/build.gradle) in time.
 - **Google Maps keys.** `ANDROID_GOOGLE_MAPS_API_KEY` and `IOS_GOOGLE_MAPS_API_KEY` don't expire, but they currently hold placeholder values. Set the real keys with `gh secret set <NAME>`.
 
+## Releases and the version bump PR
+
+Start a manual run on the branch you release from, for example `mx/11.18`: **Actions → Build Make It Native → Run workflow**, or `gh workflow run build.yml --ref mx/11.18 -f create_github_release=true -f version_bump=patch`. A reviewer of the `production` environment approves the run before anything is signed or uploaded.
+
+The run uses the workflow and lanes of the branch you select, so that branch needs them. After a change to the pipeline on `main`, merge `main` into the `mx/x.y` branches you still release from, as in [#308](https://github.com/mendix/make-it-native/pull/308) for `mx/11.18`. The **Run workflow** form shows the inputs of the selected branch: if `create_github_release` or `version_bump` is missing, that branch doesn't have this version yet.
+
+| Input | What it does |
+|---|---|
+| `upload_to_play` | Uploads the signed AAB to the Google Play internal testing track |
+| `upload_to_testflight` | Uploads the signed IPA to TestFlight, without assigning testers |
+| `create_github_release` | Creates a **draft** GitHub Release with the signed APK and AAB |
+| `version_bump` | `none` keeps the version in `package.json` (`store-versions`). `patch`, `minor` or `major` raises it first, for example 11.18.0 → 11.18.1, 11.19.0 or 12.0.0. Only allowed together with an upload or a release. |
+
+**The GitHub Release.**
+- **What it contains:** the same build as the Play upload when both are selected.
+  - Tag `v<version>` and title "Make it Native v<version>".
+  - Assets `Make-it-native-v<version>.apk` / `.aab`.
+  - Notes "This version is compatible with Mendix <major.minor>."
+- **Before the build starts:** the run checks that no release or tag `v<version>` exists, drafts included. If one exists, it stops before the long build. Pick a `version_bump`, or delete the old draft.
+- **Publishing:** the draft is only visible to people with write access. Review it on the **Releases** page, edit the notes if needed, and click **Publish release**. Publishing creates the tag on the commit that was built.
+
+**The version bump PR.** After a successful upload or release, the `bump-pr` job opens a PR into the run's branch, or updates the one that is already open.
+- **The branch:** `ci/bump-versions/<branch>`.
+- **What it writes:** the version and build number that were used, into these files:
+  - `package.json` (`store-versions`)
+  - `android/app/build.gradle` (`versionCode` / `versionName`)
+  - `ios/developerapp.xcodeproj/project.pbxproj` (`CURRENT_PROJECT_VERSION` / `MARKETING_VERSION`)
+- **If the draft release fails:** Android is only bumped when the same run also uploaded to Google Play, and then the PR says that the release wasn't created. A release-only run whose draft fails opens no PR.
+- **Several runs before a merge:** values are never lowered, and a platform that wasn't uploaded is left as it is. So an iOS-only run keeps the Android bump of an earlier run that isn't merged yet.
+- **No PR build:** GitHub Actions opens the PR, so the PR build doesn't run on it. It still needs one approval.
+- **Merge it before the next release**, so the next build starts from these numbers.
+- **The script:** the job calls [`scripts/bump-versions.mjs`](../../scripts/bump-versions.mjs). You can also run it locally: `node scripts/bump-versions.mjs read` prints the current values.
+
 ## FAQ
 
 ### Which build number does an upload get?
@@ -117,8 +150,10 @@ Each upload asks the store which numbers are already in use and takes the next o
 - **iOS:** build number = the highest of `CURRENT_PROJECT_VERSION` in the Xcode project, the latest TestFlight build of any version, and the latest build of the current version, plus 1. For example, if TestFlight already has 641, the upload gets **642**.
 
 The file value only matters in two cases:
-- **Builds without an upload** (PR builds and manual runs without `upload_to_play` / `upload_to_testflight`) use the file value as it is. Those artifacts are only for testing and never go to a store, so it doesn't matter that the number is already taken.
+- **Builds without an upload** (PR builds and manual runs without `upload_to_play`, `upload_to_testflight` or `create_github_release`) use the file value as it is. Those artifacts are only for testing and never go to a store, so it doesn't matter that the number is already taken.
 - **The file is higher than the store:** then the file value + 1 is used. Raise the value in the file to jump ahead on purpose.
+
+A draft GitHub Release also counts as an Android upload: its version code is the highest on Google Play + 1, the same as for a Play upload. After each upload or release, the [version bump PR](#releases-and-the-version-bump-pr) writes the numbers that were used back into the files.
 
 Google Play also refuses any version code that was ever uploaded, including drafts that were discarded and releases that a newer one replaced. The lane only sees the releases currently on the four tracks. If an upload fails with "version code … has already been used", raise `versionCode` in `android/app/build.gradle` above the highest code ever uploaded and run it again.
 
@@ -128,14 +163,14 @@ Each job uploads its output as a workflow artifact. Open the run on the **Action
 
 | Job | Runs on | Artifact | Contents |
 |---|---|---|---|
-| Android (signed Release APK + AAB) | PRs, and manual runs without `upload_to_play` | `android-release-signed` | Signed AAB and signed APK. On PRs, the native code is built for **arm64-v8a only** |
-| Android (upload AAB to Google Play internal testing) | Manual runs with `upload_to_play` | `android-play-internal` | The signed AAB that was uploaded |
+| Android (signed Release APK + AAB) | PRs, and manual runs without `upload_to_play` and `create_github_release` | `android-release-signed` | Signed AAB and signed APK. On PRs, the native code is built for **arm64-v8a only** |
+| Android (signed release for Google Play / GitHub Release) | Manual runs with `upload_to_play` or `create_github_release` | `android-release` | The signed AAB and APK that were uploaded or attached to the release |
 | iOS (unsigned Release Simulator build) | PRs, and manual runs without `upload_to_testflight` | `ios-simulator-release` | Unsigned `.app` for the iOS Simulator, zipped |
 | iOS (upload IPA to TestFlight) | Manual runs with `upload_to_testflight` | `ios-testflight` | The signed IPA that was uploaded, and its dSYM |
 
-PR builds compile the C++ code only for arm64-v8a, which roughly halves the Android build. Their APK runs on real phones and on ARM emulators, including Android Studio on Apple Silicon Macs, but not on x86 emulators. Manual runs and the Play upload build all four ABIs from `reactNativeArchitectures` in `android/gradle.properties`. To limit the ABIs in a local build, set `ANDROID_ABIS`, for example `ANDROID_ABIS=arm64-v8a bundle exec fastlane signed_build`.
+PR builds compile the C++ code only for arm64-v8a, which roughly halves the Android build. Their APK runs on real phones and on ARM emulators, including Android Studio on Apple Silicon Macs, but not on x86 emulators. Manual runs, the Play upload and GitHub Releases build all four ABIs from `reactNativeArchitectures` in `android/gradle.properties`. To limit the ABIs in a local build, set `ANDROID_ABIS`, for example `ANDROID_ABIS=arm64-v8a bundle exec fastlane signed_build`.
 
-The Android files are signed with the upload key. The signed-build job checks both signatures (`apksigner` and `keytool`) before it uploads them. iOS outside TestFlight is an unsigned Simulator build. An App Store-signed IPA only installs through TestFlight.
+The Android files are signed with the upload key. Both Android jobs check the signatures (`apksigner` and `keytool`) before they upload them. iOS outside TestFlight is an unsigned Simulator build. An App Store-signed IPA only installs through TestFlight.
 
 The artifacts are kept for **14 days**, which is set in `build.yml` and capped by the repository's retention setting (**Settings → Actions → General → Artifact and log retention**, now 14 days). Since October 2026, that setting also removes the workflow runs and PR checks themselves after the same period. A workflow that isn't on `main` and has no runs left disappears from the workflow list and can't be dispatched until it runs again.
 
