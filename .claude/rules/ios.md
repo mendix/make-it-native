@@ -10,6 +10,6 @@ Purpose: rules for the iOS project of the Make It Native developer app.
 -   Never commit `GoogleService-Info.plist`, Maps API keys, certificates or provisioning profiles. `ApiKeys.xcconfig` stays a placeholder; real keys go in your environment or an untracked file.
 -   Keep the privacy manifest (`PrivacyInfo.xcprivacy`) in step with the libraries you add.
 -   Edit the Xcode project only in Xcode and review the diff for unrelated reordering.
--   `ios/fastlane`: build with `bundle exec fastlane ci_build` (an unsigned Simulator build in `artifacts/`). `upload_testflight`, `beta`, `beta_manually`, `internal` and `install_dev_certificate` sign or upload; do not run them. Do not change signing settings in a feature branch. `upload_testflight` rewrites them in `ios/developerapp.xcodeproj` for its build; never commit that change.
+-   `ios/fastlane`: build with `bundle exec fastlane ci_build` (an unsigned Simulator build in `artifacts/`). The other lanes in `ios/fastlane/Fastfile` sign or upload; do not run them. Do not change signing settings in a feature branch, and never commit signing changes that a lane made to `ios/developerapp.xcodeproj`.
 -   CI pins the Xcode version in `.github/workflows/build.yml` (`XCODE_VERSION`, `IOS_RUNNER`, `IOS_SIMULATOR`) or, on lines without those variables, in `.github/actions/setup-ios/action.yml`. Change the runner and the simulator with it; `.github/workflows/README.md` says how.
 -   Test on a simulator and a device. If the change touches a shared library, build Android too.
