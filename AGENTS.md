@@ -12,20 +12,20 @@ Make It Native is the Mendix developer app for iOS and Android. It runs Mendix n
 -   Never push to `main`, `mx/*`, `beta` or `production`, and never push tags. Use a feature branch and open a pull request.
 -   Never skip hooks (`--no-verify`). Do not run `scripts/release-make-it-native.mjs`; releases are for maintainers.
 
-<!-- Sources: package.json scripts, ios/fastlane/Fastfile and android/fastlane/Fastfile lanes, .gitignore, README.md. Verified 2026-12-14 on main and both mx lines. -->
+<!-- Sources: package.json scripts, ios/fastlane/Fastfile and android/fastlane/Fastfile lanes, .gitignore, README.md. -->
 
 ## Setup
 
--   Node from `.nvmrc`, Java from `.java-version`, then `npm install` (`postinstall` runs jetify and patch-package).
+-   Node from `.nvmrc`, Java from `.java-version`, then `npm install` (see `postinstall` in `package.json`).
 -   iOS: a Mac with Xcode, Ruby and Bundler. From the root run `bundle install`, then `cd ios && bundle exec pod install` (the `pod-install` script does both). Open `ios/DeveloperApp.xcworkspace`, not the project file.
 -   Android: Android Studio, the SDK and NDK versions named in `android/build.gradle`. Open the `android` folder. Use the `productionDebug` variant on `main`; check the variants on other lines.
--   Firebase and Maps keys are your own, kept out of git. README sections 1.3 and 4 explain where each file goes.
+-   Firebase and Maps keys are your own, kept out of git. The README sections "Additional Setup Requirements" and "Google Maps Configuration" explain where each file goes.
 -   On Windows, the NDK build can create paths that are too long. See the "Windows Long Path Limitation" section of the README.
--   There is no lint and there are no unit tests. Verify a change by building and running on both platforms.
+-   `scripts` in `package.json` lists any lint or test commands. Verify a change by building and running on both platforms.
 
 ## Branches and versions
 
--   `main` follows the newest Studio Pro line; `mx/<version>` branches follow older Studio Pro versions. The README branch table is out of date: list `git branch -r --list 'origin/mx/*'` instead.
+-   `main` follows the newest Studio Pro line; `mx/<version>` branches follow older Studio Pro versions. To pick a branch, see the README section "Switch to the Compatible Branch" or list `git branch -r --list 'origin/mx/*'`. Which app version matches which Studio Pro version: the [Make It Native release notes](https://docs.mendix.com/releasenotes/mobile/make-it-native-parent/) and [Native App Prerequisites](https://docs.mendix.com/refguide/mobile/getting-started-with-mobile/prerequisites/).
 -   Versions, SDK levels and the React Native version differ per line. Read them from the line: `git show origin/<line>:package.json`.
 -   A change that belongs on several lines is one pull request per branch. Re-check the build settings on each line.
 
@@ -33,7 +33,7 @@ Make It Native is the Mendix developer app for iOS and Android. It runs Mendix n
 
 -   Native dependency parity: a library that widgets use must be in this app as well, at a compatible version. Compare with native-template and native-widgets before you add or bump one.
 -   The app loads Mendix bundles compiled for one Hermes bytecode version. A React Native or Hermes upgrade changes which bundles it can load; say so in the changelog.
--   Sample apps are zipped bundles checked in under `android/app/src/main/assets/` and `ios/DeveloperApp/SampleApps/`. Update them as README section 7 describes, and bump the version in the sample-apps config.
+-   Sample apps are zipped bundles checked in under `android/app/src/main/assets/` and `ios/DeveloperApp/SampleApps/`. Update them as the README section "Sample Apps" describes, and bump `version` in `android/app/src/main/assets/sample_apps.json`.
 
 ## Changelog
 
@@ -53,4 +53,4 @@ Make It Native is the Mendix developer app for iOS and Android. It runs Mendix n
 
 ## Help
 
-Open an issue or a pull request in this repository. For product questions use Mendix Support (see the Mendix documentation). Never include secrets or customer data.
+Open an issue or a pull request in this repository. For product questions use Mendix Support (see the [Mendix documentation](https://docs.mendix.com)). Never include secrets or customer data.
