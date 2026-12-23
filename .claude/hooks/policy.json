@@ -20,7 +20,14 @@
         {
             "program": "fastlane",
             "skipArgs": ["ios", "android"],
-            "args": ["upload_internal", "upload_testflight", "signed_build"],
+            "args": ["upload_testflight", "signed_build"],
+            "decision": "deny",
+            "reason": "signs with the repository keys or uploads to a store; CI and maintainers run it"
+        },
+        {
+            "program": "fastlane",
+            "skipArgs": ["ios", "android"],
+            "args": ["signed_release"],
             "decision": "deny",
             "reason": "signs with the repository keys or uploads to a store; CI and maintainers run it"
         },
