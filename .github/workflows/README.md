@@ -163,12 +163,14 @@ Each job uploads its output as a workflow artifact. Open the run on the **Action
 
 | Job | Runs on | Artifact | Contents |
 |---|---|---|---|
-| Android (signed Release APK + AAB) | PRs, and manual runs without `upload_to_play` and `create_github_release` | `android-release-signed` | Signed AAB and signed APK |
+| Android (signed Release APK + AAB) | PRs, and manual runs without `upload_to_play` and `create_github_release` | `android-release-signed` | Signed AAB and signed APK. On PRs, the native code is built for **arm64-v8a only** |
 | Android (signed release for Google Play / GitHub Release) | Manual runs with `upload_to_play` or `create_github_release` | `android-release` | The signed AAB and APK that were uploaded or attached to the release |
 | iOS (unsigned Release Simulator build) | PRs, and manual runs without `upload_to_testflight` | `ios-simulator-release` | Unsigned `.app` for the iOS Simulator, zipped |
 | iOS (upload IPA to TestFlight) | Manual runs with `upload_to_testflight` | `ios-testflight` | The signed IPA that was uploaded, and its dSYM |
 
-The Android files are signed with the upload key. Both Android jobs check the signatures (`apksigner` and `keytool`) before it uploads them. iOS outside TestFlight is an unsigned Simulator build. An App Store-signed IPA only installs through TestFlight.
+PR builds compile the C++ code only for arm64-v8a, which roughly halves the Android build. Their APK runs on real phones and on ARM emulators, including Android Studio on Apple Silicon Macs, but not on x86 emulators. Manual runs, the Play upload and GitHub Releases build all four ABIs from `reactNativeArchitectures` in `android/gradle.properties`. To limit the ABIs in a local build, set `ANDROID_ABIS`, for example `ANDROID_ABIS=arm64-v8a bundle exec fastlane signed_build`.
+
+The Android files are signed with the upload key. Both Android jobs check the signatures (`apksigner` and `keytool`) before they upload them. iOS outside TestFlight is an unsigned Simulator build. An App Store-signed IPA only installs through TestFlight.
 
 The artifacts are kept for **14 days**, which is set in `build.yml` and capped by the repository's retention setting (**Settings → Actions → General → Artifact and log retention**, now 14 days). Since October 2026, that setting also removes the workflow runs and PR checks themselves after the same period. A workflow that isn't on `main` and has no runs left disappears from the workflow list and can't be dispatched until it runs again.
 

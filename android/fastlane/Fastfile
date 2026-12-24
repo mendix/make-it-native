@@ -66,14 +66,21 @@ platform :android do
     )
   end
 
-  desc "CI: signed Release APK + AAB (upload key from ANDROID_KEYSTORE_* env vars)"
+  desc "CI: signed Release APK + AAB (upload key from ANDROID_KEYSTORE_* env vars; ANDROID_ABIS limits the ABIs)"
   desc "Output: artifacts/ in the repository root (copied by after_all)"
   lane :signed_build do
+    properties = signing_properties
+    # ANDROID_ABIS limits the native (C++) build to these ABIs, e.g. "arm64-v8a"; empty builds all of gradle.properties
+    abis = ENV["ANDROID_ABIS"].to_s.strip
+    unless abis.empty?
+      UI.important("Building native code only for #{abis} (ANDROID_ABIS)")
+      properties = properties.merge("reactNativeArchitectures" => abis)
+    end
     gradle(
       tasks: ["assembleProductionRelease", "bundleProductionRelease"],
       flags: "--stacktrace",
       print_command: false, # keeps the passwords out of the log
-      properties: signing_properties,
+      properties: properties,
     )
   end
 
