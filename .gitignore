@@ -68,3 +68,8 @@ android/captures/
 ### others ###
 .DS_Store
 /artifacts/
+
+# Claude Code personal files
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/worktrees/
