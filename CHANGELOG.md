@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - We fixed an issue on iOS where text inputs were not moved above the on-screen keyboard, so the keyboard could cover the input being edited.
 - We fixed an issue on iOS where a deep link that cold-started the app was not delivered to React Native, causing `Linking.getInitialURL()` to return `null`.
+- We fixed an issue on iOS where a deep link or universal link that opened the app while a Mendix app was already running did not reach the app, so the nanoflow registered with the RegisterDeepLink action did not run and SSO sign-in did not continue.
 - We have fixed the textinputs hiding behind on-screen keyboard.
 - We have fixed the Android splash screen being stretched. The Mendix logo is now centered and displayed with the correct proportions on all screen sizes.
 - We have fixed the Android back button closing the app instead of navigating back within the Mendix app.
